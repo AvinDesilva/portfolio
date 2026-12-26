@@ -805,6 +805,7 @@ export async function createTown(o: Options) {
 		roll() {
 			mood = (mood + 1) % moods.length;
 			rider.roll(o.calm);
+			if (!o.calm) crowd.startle(clock);
 			wake(2500);
 			return moods[mood];
 		},

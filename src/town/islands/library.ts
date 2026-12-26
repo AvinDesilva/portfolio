@@ -16,9 +16,10 @@ import {
 import { ink, seeded, type Batch } from '../kit';
 import { Item } from '../items';
 import { jungle, lawn, ribbon, rock, room, sand } from '../land';
-import { Life } from '../life';
-import { loop, places } from '../map';
+import { Life, type Place } from '../life';
+import { floorAt, loop, places } from '../map';
 import { Monkey } from '../monkey';
+import { passing } from '../pelican';
 import { banana, fern, greatTree, mushrooms, potted, vine } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
 import { rootedAt } from '../roots';
@@ -35,9 +36,9 @@ const readingTree = { x: -4.6, z: -6.5 };
 const perch = new Vector3(-6.6, 3.85, -4.6);
 
 /** The dock behind the room: where it leaves the grass, and where it ends. */
-const dock = { x: -1.2, from: -6.4, to: -11, wide: 2 };
+const dock = { x: -1.2, from: -6.4, to: -11, wide: 2, top: 0.2 };
 /** Where the pelican lands. */
-export const landing = new Vector3(dock.x + 0.4, 0.2, dock.to + 0.25).add(at);
+export const landing = new Vector3(dock.x + 0.4, dock.top, dock.to + 0.25).add(at);
 
 /** The sandy path around the room. */
 const round = loop([
@@ -136,8 +137,7 @@ function source(b: Batch, rand: () => number) {
 
 /** A wooden dock that reaches out over the cliff, held up by beams, with crates of books on it. */
 function pier(b: Batch, glow: Batch, rand: () => number) {
-	const { x, from, to, wide } = dock;
-	const top = 0.2;
+	const { x, from, to, wide, top } = dock;
 	const n = Math.round((from - to) / 0.3);
 	for (let i = 0; i < n; i++)
 		b.box(
@@ -222,8 +222,8 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 	pour(fall, spring);
 	// Stones hold the water together where it leaves the island
 	for (const [x, y, z, r] of [
-		[-0.78, 0.04, 0.05, 0.32],
-		[-0.7, -0.1, 0.36, 0.24],
+		[-0.6, 0.02, 0.1, 0.15],
+		[-0.66, -0.08, 0.4, 0.2],
 		[0.68, -0.12, 0, 0.42],
 		[0.7, -0.22, 0.34, 0.25]
 	])
@@ -260,6 +260,8 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 		low: (x) => x < -4
 	});
 }
+
+const hand = new Vector3();
 
 const covers = [
 	'#b8434a',
@@ -983,7 +985,65 @@ function outdoors(crew: Troop, life: Life) {
 			who.head.rotation.x = 0.25;
 		}
 	});
-	life.add(gardener, gardenSpot);
+	// By the river, a bit up from where it falls off the island
+	const ripples = [0, 1].map(() => crew.loose('disc', ink.foam));
+	/** When the hand in the water made its last two rings. */
+	let dips: number[] = [];
+	let now = 0;
+	const dip = new Vector3(5.28, 0.06, 5.95);
+	new Spot(crew, {
+		name: 'sitting by the river',
+		at: [4.4, 0, 6.25],
+		facing: 1.45,
+		door: 'river',
+		next: ['banana garden', 'armchair'],
+		tail: [0, -1.1, 1],
+		fills: 'rest',
+		settle: (who) => void who.squat(),
+		act(who, t) {
+			// Trails its fingers in the water, and watches it go over the edge
+			const down = spell(t, 8, 5.5, 0.8);
+			who.body.rotation.x = 0.1 + down * 0.22;
+			who.body.updateWorldMatrix(true, false);
+			const p = who.body.worldToLocal(crew.node.localToWorld(hand.copy(dip)));
+			const [x, y, z] = [p.x + Math.sin(t * 1.4) * 0.05, p.y, p.z];
+			who.grab(1, 0.3 + (x - 0.3) * down, -0.02 + (y + 0.02) * down, 0.42 + (z - 0.42) * down);
+			who.grab(0, -0.3, 0.03, 0.36);
+			if (down > 0.95 && now > (dips[0] ?? -9) + 1.1) dips = [now, ...dips].slice(0, 2);
+			who.head.rotation.set(down * 0.2, (1 - down) * -0.35, 0);
+			who.look(0, 0, 0.4 - down * 0.2);
+		}
+	});
+	const lookoutSpot = new Spot(crew, {
+		name: 'waiting for the pelican',
+		at: [-1.3, dock.top, -7.8],
+		facing: 2.88,
+		door: 'pier',
+		next: ['reading at the bookcase', 'looking for a book'],
+		tail: [0, 0.1, 0.7],
+		mime: 'big',
+		fills: 'play',
+		act(who, t) {
+			const { comes, here, leaves } = passing(now);
+			const wave = Math.max(comes, leaves);
+			// Looks out over the clouds with a hand above its eyes, until it sees the bird
+			const seek = 1 - Math.max(wave, here);
+			const x = 0.26 + wave * (0.36 + Math.sin(now * 9) * 0.09);
+			who.grab(1, x, 0.62 + wave * 0.1, 0.5 - wave * 0.16, [1, -0.5 - wave * 0.2, 0]);
+			who.grab(0, -0.25, -0.04, 0.3);
+			who.head.rotation.set(-0.08 - comes * 0.14, Math.sin(t * 0.6) * 0.4 * seek, 0);
+			who.look(wave * 0.8, 0, 0.3 + (1 - seek) * 0.5);
+		}
+	});
+	life.add(gardener, gardenSpot, [lookoutSpot]);
+	life.floor = (x, z) => {
+		// A step leads up to the dock
+		const on = Math.abs(x - dock.x) < dock.wide / 2 ? smooth((dock.from + 0.8 - z) / 0.8) : 0;
+		return floorAt(x, z) + (dock.top - 0.03) * on;
+	};
+	// Those who can see it from their work look up when the pelican comes in
+	const bird: Place = { x: landing.x - at.x, z: landing.z - at.z, facing: 0 };
+	life.sight = (t) => (passing(t).comes > 0.5 ? bird : null);
 	const glints = Array.from({ length: 30 }, () =>
 		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
 	);
@@ -991,6 +1051,14 @@ function outdoors(crew: Troop, life: Life) {
 	const splashes = [spray(crew, waterfall, 26, 0, 1), spray(crew, spring, 8, 9, 0.6)];
 
 	return (t: number, lit: number) => {
+		now = t;
+		ripples.forEach((ring, i) => {
+			const since = t - (dips[i] ?? -9);
+			const k = since < 0 || since > 1.6 ? 0 : since / 1.6;
+			ring.position.set(dip.x, 0.045, dip.z + k * 0.2);
+			const wide = Math.sin(k * Math.PI) * 0.16 * lit + 0.0001;
+			ring.scale.set(wide, 0.004, wide);
+		});
 		glints.forEach((g, i) => {
 			g.rotation.y = flow.at((i / glints.length + t * 0.045) % 1, g.position);
 			g.position.x += Math.sin(i * 2.4) * 0.26;
@@ -1043,6 +1111,10 @@ const trail: Trail = {
 		search: [-3.35, -2.7],
 		sorting: [0.95, 3.05],
 		watering: [-2.5, 6.4],
+		pier: [-1.3, -7.8],
+		southPath: [1, 5.1],
+		byRiver: [4.1, 5.05],
+		river: [4.4, 6.25],
 		// Where someone stands who asks for one
 		byArmchair: [2.5, -0.91],
 		byWriting: [-1.75, -0.67],
@@ -1061,8 +1133,9 @@ const trail: Trail = {
 		['southGate', 'watering'],
 		['northWest', 'writing', 'tableNorth', 'northEast', 'eastRoom', 'southEast'],
 		['southWest', 'nap', 'studying', 'southEast'],
-		['outWest', 'outNorthWest', 'beforeRoots', 'overRoots', 'behindShelves', 'dock'],
+		['outWest', 'outNorthWest', 'beforeRoots', 'overRoots', 'behindShelves', 'dock', 'pier'],
 		['south', 'bridgeBack'],
+		['south', 'southPath', 'byRiver', 'river'],
 		// Short cuts, so nobody takes a detour within the room
 		['eastRoom', 'armchair', 'eastGate', 'east'],
 		['northEast', 'armchair', 'globe', 'eastRoom', 'eastGate'],

@@ -10,6 +10,16 @@ const LANDS = 8;
 const LEAVES = 16;
 const AWAY = 24;
 
+/** How much there is to see of the bird at time `t`, from 0 to 1: as it comes in, and as it leaves. */
+export function passing(time: number) {
+	const t = time % ROUND;
+	return {
+		comes: smooth((t - 3) * 1.2) * (1 - smooth((t - LANDS - 1) * 1.2)),
+		here: smooth((t - LANDS) * 1.2) * (1 - smooth((t - LEAVES) * 1.2)),
+		leaves: smooth((t - LEAVES) * 1.2) * (1 - smooth((t - LEAVES - 4) * 1.2))
+	};
+}
+
 /** A pelican that flies books in to `spot`, and the monkey who takes them. */
 export function pelican(crew: Troop, spot: Vector3) {
 	const it = new Creature(crew);
