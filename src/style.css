@@ -770,17 +770,9 @@ section h2 + p {
 #tour .crease {
 	fill: none;
 }
-/* The button or wheel of the mouse that is in use, and the key to hold */
+/* The button or wheel of the mouse that is in use */
 #tour .lit {
 	fill: rgb(255 255 255 / 0.8);
-	stroke: none;
-}
-#tour .key {
-	fill: rgb(255 255 255 / 0.32);
-	stroke: rgb(255 255 255 / 0.92);
-	stroke-width: 3;
-}
-#tour .key text {
 	stroke: none;
 }
 #tour .stay .hand {
@@ -838,6 +830,21 @@ section h2 + p {
 	text-decoration: underline;
 	cursor: pointer;
 	pointer-events: auto;
+}
+/* For the last gesture the hand button stands out of the dark. */
+.live.risen.touring:not(.inside):has(#tour li[data-gesture='move'].now) #grab {
+	z-index: 3;
+	outline: 3px solid var(--orange);
+	outline-offset: 3px;
+	animation: beckon 1.2s ease-out infinite;
+}
+@keyframes beckon {
+	from {
+		box-shadow: 0 0 0 0 var(--orange);
+	}
+	to {
+		box-shadow: 0 0 0 18px transparent;
+	}
 }
 #tour:has(li:last-child.now) button {
 	visibility: hidden;

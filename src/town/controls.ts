@@ -6,6 +6,21 @@ const DOUBLE = { wait: 280, near: 32 };
 const CLOSER = 2;
 /** How quickly the islands come to rest after a swipe. */
 const DRAG = 3.2;
+/** A scroll that pauses this long, in milliseconds, is over. */
+const SCROLLED = 160;
+
+/**
+ * Whether a scroll comes from two fingers on a trackpad. A mouse wheel goes round in clicks of 120. A trackpad slides by
+ * any amount, and sideways too. Browsers don't say which it is, so this is a good guess.
+ */
+const fromTrackpad = (e: WheelEvent) => {
+	// Firefox counts a wheel in lines, but only if this is asked first.
+	if (e.deltaMode) return false;
+	if (e.deltaX && e.deltaY) return true;
+	const { wheelDelta } = e as WheelEvent & { wheelDelta?: number };
+	if (wheelDelta) return Math.abs(wheelDelta) % 120 !== 0;
+	return !!e.deltaX || Math.abs(e.deltaY) < 50;
+};
 
 export type Gesture = 'turn' | 'tilt' | 'zoom' | 'move';
 /** How much of each makes it a gesture and not a slip: circle parts, circle parts, times closer and pixels. */
@@ -34,7 +49,7 @@ interface Options {
 	wake: (ms?: number) => void;
 }
 
-/** Turning, tilting and zooming by touch, mouse and wheel. */
+/** Turning, tilting and zooming by touch, mouse, wheel and trackpad. */
 export function createControls(o: Options) {
 	const { stage, canvas } = o;
 	/** What the visitor has changed by hand, on top of the view for this place. x, y and z move the point in the middle. */
@@ -65,6 +80,19 @@ export function createControls(o: Options) {
 			if (Math.abs(made[what]) > ENOUGH[what]) o.onGesture(what);
 			made[what] = 0;
 		}
+	};
+	/** Turns and tilts by a drag of this many pixels, and says how far it turned. */
+	const turn = (dx: number, dy: number) => {
+		// Dragging across the whole screen turns the islands a little over halfway round.
+		const by = (-dx / clamp(canvas.clientWidth, 320, 900)) * 3.6;
+		hand.turn += by;
+		made.turn += by;
+		// A phone held sideways leaves less room to drag, so there it takes less.
+		const steep = 0.003 * clamp(800 / canvas.clientHeight, 1, 1.7);
+		const tilt = clamp(hand.tilt + dy * steep, ...o.tilts);
+		made.tilt += tilt - hand.tilt;
+		hand.tilt = tilt;
+		return by;
 	};
 	const zoomAt = (x: number, y: number, by: number) => {
 		const zoom = clamp(hand.zoom * by, 0.7, 5);
@@ -116,15 +144,7 @@ export function createControls(o: Options) {
 			drift.x = drift.x * 0.6 + clamp((dx / gap) * 1000, -2400, 2400) * 0.4;
 			drift.y = drift.y * 0.6 + clamp((dy / gap) * 1000, -2400, 2400) * 0.4;
 		} else if (fingers.size === 1) {
-			// Dragging across the whole screen turns the islands a little over halfway round.
-			const by = (-dx / clamp(canvas.clientWidth, 320, 900)) * 3.6;
-			hand.turn += by;
-			made.turn += by;
-			// A phone held sideways leaves less room to drag, so there it takes less.
-			const steep = 0.003 * clamp(800 / canvas.clientHeight, 1, 1.7);
-			const tilt = clamp(hand.tilt + dy * steep, ...o.tilts);
-			made.tilt += tilt - hand.tilt;
-			hand.tilt = tilt;
+			const by = turn(dx, dy);
 			glide = glide * 0.6 + clamp((by / gap) * 1000, -7, 7) * 0.4;
 		} else {
 			const other = [...fingers].find(([id]) => id !== e.pointerId)![1];
@@ -174,17 +194,57 @@ export function createControls(o: Options) {
 	);
 	for (const other of ['dragstart', 'contextmenu'])
 		stage.addEventListener(other, (e) => e.preventDefault());
+	/** The scroll that is going on: from a trackpad or not, and when it last moved. */
+	const scroll = { pad: false, time: -Infinity, timer: 0 };
 	stage.addEventListener(
 		'wheel',
 		(e) => {
 			e.preventDefault();
-			zoomAt(e.clientX, e.clientY, Math.exp(-clamp(e.deltaY, -60, 60) * 0.005));
-			// A wheel has no end to wait for.
-			if (Math.abs(made.zoom) > ENOUGH.zoom && !fingers.size) report();
+			// A pinch on a trackpad arrives as a scroll with Ctrl held.
+			const pinch = e.ctrlKey;
+			if (e.timeStamp - scroll.time > SCROLLED) scroll.pad = !pinch && fromTrackpad(e);
+			scroll.time = e.timeStamp;
+			if (scroll.pad && !pinch) {
+				// Two fingers on a trackpad do what a drag does, with nothing to hold down.
+				halt();
+				if (pull.always || e.shiftKey) {
+					o.slide(-e.deltaX, -e.deltaY);
+					made.move += Math.hypot(e.deltaX, e.deltaY);
+				} else turn(-e.deltaX, -e.deltaY);
+				clearTimeout(scroll.timer);
+				scroll.timer = window.setTimeout(() => {
+					if (fingers.size) return;
+					o.onLetGo();
+					report();
+					o.wake(2500);
+				}, SCROLLED);
+			} else {
+				const by = pinch ? -clamp(e.deltaY, -30, 30) * 0.01 : -clamp(e.deltaY, -60, 60) * 0.005;
+				zoomAt(e.clientX, e.clientY, Math.exp(by));
+				// A wheel has no end to wait for.
+				if (Math.abs(made.zoom) > ENOUGH.zoom && !fingers.size) report();
+			}
 			o.wake();
 		},
 		{ passive: false }
 	);
+	// Safari on a Mac tells of a pinch in its own way. On a phone the two fingers are already followed above.
+	let pinched = 1;
+	for (const type of ['gesturestart', 'gesturechange'])
+		stage.addEventListener(type, (e) => {
+			e.preventDefault();
+			const { scale, clientX, clientY } = e as Event & {
+				scale: number;
+				clientX: number;
+				clientY: number;
+			};
+			if (type === 'gesturechange' && !fingers.size) {
+				zoomAt(clientX, clientY, scale / pinched);
+				if (Math.abs(made.zoom) > ENOUGH.zoom) report();
+				o.wake();
+			}
+			pinched = scale;
+		});
 
 	return {
 		hand,

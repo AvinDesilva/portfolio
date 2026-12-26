@@ -19,13 +19,6 @@ const HANDS = {
 		creases: 'M10 9.2V12M14 9.5V12M18 11v1.5',
 		lit: ''
 	},
-	two: {
-		tip: [10, 3.6],
-		size: 4.2,
-		skin: 'M6 14V4a2 2 0 0 1 4 0a2 2 0 0 1 4 0v5.5a2 2 0 0 1 4 .5v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8z',
-		creases: 'M10 4v8M14 9.5V12M18 11v1.5',
-		lit: ''
-	},
 	// A mouse with its left button held down
 	mouse: {
 		tip: [12, 4],
@@ -55,8 +48,6 @@ interface Beat {
 	quick?: boolean;
 	/** Where the hand stays, if it doesn't ride along. */
 	stay?: [number, number];
-	/** A key to hold down. */
-	key?: string;
 }
 /** Each gesture as two joined dots, like a note in a rhythm game that you hold and slide. */
 const TOUCH: Partial<Record<Gesture, Beat>> = {
@@ -64,17 +55,17 @@ const TOUCH: Partial<Record<Gesture, Beat>> = {
 	tilt: { from: [104, 108], to: [104, 6], hand: 'one', r: 19 },
 	// Both taps land on nearly the same spot, so these two overlap.
 	zoom: { from: [96, 66], to: [120, 78], hand: 'one', r: 19, quick: true },
-	move: { from: [170, 92], to: [54, 34], hand: 'two', r: 25 }
+	move: { from: [170, 92], to: [54, 34], hand: 'one', r: 19 }
 };
 /** The same with a mouse. Dragging also tilts, so that has no step of its own. */
 const MOUSE: typeof TOUCH = {
 	turn: { from: [187, 70], to: [53, 70], hand: 'mouse', r: 19 },
 	zoom: { from: [80, 140], to: [80, 40], hand: 'wheel', r: 19, stay: [160, 58] },
-	move: { from: [182, 88], to: [66, 34], hand: 'mouse', r: 19, key: 'Shift' }
+	move: { from: [182, 88], to: [66, 34], hand: 'mouse', r: 19 }
 };
 
 const px = (at: [number, number]) => at.map((n) => `${n}px`).join();
-const draw = ({ from, to, hand, r, quick, stay, key }: Beat) => {
+const draw = ({ from, to, hand, r, quick, stay }: Beat) => {
 	const { tip, size, skin, creases, lit } = HANDS[hand];
 	const track = `M${from}L${to}`;
 	const dot = (which: string, [x, y]: [number, number], n: number) => `
@@ -92,7 +83,6 @@ const draw = ({ from, to, hand, r, quick, stay, key }: Beat) => {
 			<path class="done" d="${track}" pathLength="1" />
 			${dot('second', to, 2)}
 			${dot('first', from, 1)}
-			${key ? `<g class="key"><rect x="4" y="142" width="78" height="38" rx="8" /><text x="43" y="161" dy="0.36em">${key}</text></g>` : ''}
 			<g class="hand">
 				<g transform="scale(${size}) translate(${-tip[0]} ${-tip[1]})">
 					<path d="${skin}" />
@@ -130,6 +120,8 @@ export function createTour(stage: HTMLElement, done: () => void) {
 		clearTimeout(timer);
 		at = -1;
 		root.classList.remove('touring');
+		// The hand button was only on for the lesson, so a drag turns again.
+		document.querySelector<HTMLElement>('#grab[aria-pressed="true"]')?.click();
 		try {
 			localStorage.setItem(SEEN, '1');
 		} catch {
@@ -150,6 +142,13 @@ export function createTour(stage: HTMLElement, done: () => void) {
 	stage.addEventListener('pointerdown', () => box.classList.add('trying'));
 	for (const end of ['pointerup', 'pointercancel'])
 		addEventListener(end, () => box.classList.remove('trying'));
+	// The same while two fingers swipe on a trackpad, which presses nothing.
+	let swiped = 0;
+	stage.addEventListener('wheel', () => {
+		box.classList.add('trying');
+		clearTimeout(swiped);
+		swiped = window.setTimeout(() => box.classList.remove('trying'), 300);
+	});
 
 	if (!seen()) start();
 	return {
