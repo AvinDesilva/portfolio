@@ -9,6 +9,8 @@ export const HALF_W = 5;
 export const HALF_D = 4;
 /** Width of the gaps the monkeys walk through. */
 const GAP = 1.6;
+/** How far the middle of a gap's post is from the gap's edge. */
+const POST = 0.06;
 
 export type Side = 'north' | 'south' | 'east' | 'west';
 
@@ -69,9 +71,15 @@ export function platform({ b, glow }: Room, look: Look) {
 			for (const to of [...gaps.map((g) => g - GAP / 2), half]) {
 				const long = to - from;
 				const mid = (from + to) / 2;
-				b.box(long + 0.2, WALL, 0.22, ink.wall, mid, FLOOR, out);
-				b.box(long + 0.24, 0.14, 0.28, ink.woodDark, mid, FLOOR, out);
-				b.box(long + 0.3, 0.09, 0.36, look.trim, mid, FLOOR + WALL, out);
+				// Goes on past the platform's corners, but ends inside a gap's posts. Two faces in one place would flicker.
+				const course = (over: number, h: number, deep: number, color: string, y: number) => {
+					const left = from - (from === -half ? over : POST);
+					const right = to + (to === half ? over : POST);
+					b.box(right - left, h, deep, color, (left + right) / 2, y, out);
+				};
+				course(0.1, WALL, 0.22, ink.wall, FLOOR);
+				course(0.12, 0.14, 0.28, ink.woodDark, FLOOR);
+				course(0.15, 0.09, 0.36, look.trim, FLOOR + WALL);
 				for (let i = 0; i < Math.floor(long / 0.9); i++)
 					b.box(
 						0.32,
@@ -89,8 +97,9 @@ export function platform({ b, glow }: Room, look: Look) {
 				b.box(GAP + 0.3, 0.09, 0.75, ink.stone, g, 0, out + 0.62);
 				b.box(GAP + 0.1, 0.03, 0.6, '#5695a1', g, 0.08, out + 0.6);
 				for (const s of [-1, 1]) {
-					const x = g + s * (GAP / 2 + 0.06);
-					b.box(0.32, 0.95, 0.36, ink.wall, x, 0, out);
+					const x = g + s * (GAP / 2 + POST);
+					// Deeper than the wall's rail, so their fronts are apart
+					b.box(0.32, 0.95, 0.4, ink.wall, x, 0, out);
 					b.box(0.42, 0.1, 0.46, look.trim, x, 0.95, out);
 					b.cyl(0.03, 0.17, 0.12, ink.bamboo, x, 1.32, out, 8);
 				}
@@ -99,7 +108,7 @@ export function platform({ b, glow }: Room, look: Look) {
 		place(glow, () => {
 			for (const g of gaps)
 				for (const s of [-1, 1])
-					glow.cyl(0.12, 0.1, 0.26, LIT, g + s * (GAP / 2 + 0.06), 1.05, out, 8);
+					glow.cyl(0.12, 0.1, 0.26, LIT, g + s * (GAP / 2 + POST), 1.05, out, 8);
 		});
 	}
 }
