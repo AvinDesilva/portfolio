@@ -2,7 +2,7 @@ import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { ARM, Creature, type Part, type Size, type Troop, TUFT } from './crowd';
 import { BUTTON } from './clothes';
 import { MOUTH, onFace, SKULL } from './face';
-import type { Hold } from './ladder';
+import type { Hold, Hop } from './ladder';
 import { openBook } from './props';
 
 export interface Look {
@@ -557,6 +557,27 @@ export class Monkey extends Creature {
 			this.knees[s].rotation.x = bend * 2;
 			this.ankles[s].rotation.x = -slant - bend + loose * 0.4;
 		}
+	}
+
+	/** Hops down: the legs reach for the ground, the arms go out, and the knees give when it lands. Comes after `stand`. */
+	hop({ flown, dip }: Hop) {
+		const air = Math.sin(flown * Math.PI);
+		const soft = air * 0.05 + dip * 0.14;
+		this.body.position.y -= dip * 0.14;
+		this.body.rotation.x = dip * 0.16;
+		this.head.rotation.x = air * 0.15 - dip * 0.1;
+		const bend = Math.acos(1 - soft / LEG);
+		for (const s of [0, 1] as const) {
+			const out = s ? 1 : -1;
+			this.hips[s].rotation.x = -bend - this.body.rotation.x;
+			this.knees[s].rotation.x = bend * 2;
+			this.ankles[s].rotation.x = -bend;
+			const wide = Math.max(air, dip);
+			this.grab(s, out * (0.36 + wide * 0.18), -0.1 + wide * 0.2, 0.13, [out * 0.6, 0, -1]);
+		}
+		// The shadow comes closer
+		this.shade.scale.setScalar(Math.max(0.0001, flown ** 4));
+		return this;
 	}
 
 	/** Swings an arm along with the opposite leg. The elbow bends back, to keep the long arm off the ground. */

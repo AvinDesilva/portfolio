@@ -11,12 +11,45 @@ const RUNGS = 1.6;
 const HANDS = 0.88;
 /** How high above the ground the lowest rung is that hands hold on to. */
 const FIRST = 0.88;
+/** On the way down the last pull is a hop: it holds on once more, is in the air, and lands with soft knees. */
+const LAST = 0.2;
+const AIR = 0.42;
+const LAND = 0.22;
+/** How far up the hop starts off, as height in one flight. */
+const LIFT = 0.7;
 
 /** How many pulls it takes. */
 const pulls = (high: number, rung: number) => Math.ceil(high / (rung * RUNGS));
 
 /** How many seconds it takes to climb this high. */
 export const climbing = (high: number, rung: number) => pulls(high, rung) * CYCLE;
+
+/** How many seconds it takes to get down again, which ends with a hop. */
+export const descending = (high: number, rung: number) =>
+	climbing(high, rung) - (CYCLE - REST) + LAST + AIR + LAND;
+
+/** One moment of the hop off a ladder. */
+export interface Hop {
+	/** How high it started. */
+	from: number;
+	/** How much of the flight is over, and how deep the knees bend, both from 0 to 1. */
+	flown: number;
+	dip: number;
+}
+
+/** Where the hands and the body are `time` seconds after someone started to climb down. */
+export function downAt(time: number, high: number, rung: number): { hold: Hold; hop?: Hop } {
+	const left = climbing(high, rung) - time;
+	const hold = holdAt(Math.max(CYCLE - REST, left), high, rung);
+	const after = CYCLE - REST - LAST - left;
+	if (after <= 0) return { hold };
+	const flown = Math.min(1, after / AIR);
+	const from = hold.up;
+	return {
+		hold: { ...hold, up: from + LIFT * flown - (from + LIFT) * flown * flown },
+		hop: { from, flown, dip: bump((after - AIR) / LAND) }
+	};
+}
 
 /** One moment on a ladder. */
 export interface Hold {

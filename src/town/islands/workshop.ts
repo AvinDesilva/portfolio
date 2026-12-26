@@ -1054,7 +1054,7 @@ const trail: Trail = {
 		byCalculator: [3.75, -1],
 		byForge: [-1.5, -4.95],
 		forge: [-1.55, -6.15],
-		treeLadder: [5.2, -4.78],
+		treeLadder: [5.2, -4.68],
 		crates: [3.6, 1.05],
 		// Where someone stands who asks for one
 		byBattle: [-3.3, -0.97],
