@@ -24,6 +24,7 @@ import { Crowd, Troop } from './crowd';
 import {
 	islands,
 	level,
+	neighbours,
 	overview,
 	tall,
 	upright,
@@ -304,7 +305,7 @@ export async function createTown(o: Options) {
 	const bed = riser(0, 1.5);
 
 	/** What goes on on each island, and the projects there. */
-	const lives: { life?: Life; benches: Island['benches'] }[] = [];
+	const lives: { crew: Troop; life?: Life; benches: Island['benches'] }[] = [];
 	/** Invisible boxes that take the clicks, over each room and its signs. */
 	const targets: Object3D[] = [];
 	const untouched = new MeshBasicMaterial({ visible: false });
@@ -317,11 +318,11 @@ export async function createTown(o: Options) {
 		};
 		island.land(parts);
 		await breathe();
-		const crew = crowd.add(new Troop(island.at, 10));
+		const crew = crowd.add(new Troop(island.at, 12.5));
 		pin(crew.node.position, island.at);
 		const live = island.furnish(parts, crew);
 		const flicker = fireflies(crew, i);
-		lives.push({ life: crew.life, benches: island.benches });
+		lives.push({ crew, life: crew.life, benches: island.benches });
 		crew.act = (t, lit) => {
 			live(t, lit);
 			flicker(t, lit);
@@ -365,6 +366,7 @@ export async function createTown(o: Options) {
 	const walk = travellers(roamers);
 	// Whoever lives on an island looks out for those who walk through.
 	crowd.meet(walk.foresee);
+	neighbours(lives.map(({ crew }) => crew));
 	// Lands at the library, however high that is
 	const post = crowd.add(new Troop());
 	pin(post.node.position, nearest(landing.x, landing.z));
@@ -373,6 +375,7 @@ export async function createTown(o: Options) {
 	const envelope = balloon(new Batch()).build(looks.balloon, false);
 	roamers.act = (t) => {
 		walk(t);
+		for (const { life } of lives) life?.tread();
 		paddle(t, settle((rise - 1.6) / 2, 0), boat);
 		envelope.position.copy(canoe.position);
 		envelope.rotation.copy(canoe.rotation);

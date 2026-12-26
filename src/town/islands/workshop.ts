@@ -568,6 +568,8 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		next: ['planing', 'hammering'],
 		mime: 'build',
 		fills: 'learn',
+		// For a book from the library
+		desk: { at: [-3.95, y + 0.75, 0.04], turn: [-quarter, 0, quarter + 0.12] },
 		tail: [0, -1.3, 0.6],
 		tool: pencil,
 		settle: careful,

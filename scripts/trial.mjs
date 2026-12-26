@@ -22,6 +22,9 @@ const BORED = 420;
 const TALK = { apart: 2.6, hand: 9, quiet: 420 };
 /** Furthest apart that two hands may be while something changes hands. */
 const GIVE = 0.4;
+/** Fewest that go from each island to the other one meanwhile, and longest that a borrowed book may be away. */
+const VISITS = 20;
+const AWAY = 2400;
 /** From which difference in height on one is above another's head, or at least above its body. */
 const OVER = { head: 1.7, body: 0.55 };
 /** Closest that the middle of a tail may get to anything solid, and to the middle of its own head. */
@@ -105,13 +108,13 @@ const like = (a, b) => {
 };
 
 try {
-	const { islands, trails } = await load('islands/index');
+	const { islands, neighbours, trails } = await load('islands/index');
 	const { Batch, ink } = await load('kit');
 	const { tailLine, Troop } = await load('crowd');
 	const { Monkey } = await load('monkey');
 	const { placeOf, touch } = await load('life');
 	const { travellers } = await load('walkers');
-	const { onBridge } = await load('map');
+	const { loads, onBridge } = await load('map');
 	const THREE = await vite.ssrLoadModule('three');
 	const { Color, Vector3 } = THREE;
 	const network = trails();
@@ -293,14 +296,12 @@ try {
 		});
 	}
 	check(meet > 1.6, `Two walkers get as close as ${meet.toFixed(2)}`);
-	for (const island of islands) {
+	const stages = islands.map((island) => {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 		const crew = new Troop(island.at, 10);
 		const live = island.furnish(parts, crew);
 		grow(crew);
-		const { life } = crew;
-		if (!life) continue;
-		life.meet(walk.foresee);
+		crew.life.meet(walk.foresee);
 		for (const spot of crew.spots) {
 			const p = placeOf(spot);
 			for (const other of crew.spots)
@@ -309,34 +310,67 @@ try {
 					`${island.name}: ${spot.job.name} is too close to ${other.job.name}`
 				);
 		}
-		const { residents, items } = life;
-		const places = residents.map(() => ({ x: 0, z: 0, facing: 0 }));
-		const used = new Set();
-		const trips = new Set();
-		const talks = new Set();
-		const gifts = new Set();
-		let talked = 0;
-		let quiet = 0;
-		let swaps = 0;
-		let bored = 0;
-		let closest = Infinity;
-		const names = residents.map((_, i) => `monkey ${i + 1}`);
-		const watch = (t) => {
-			life.think(t);
-			residents.forEach((one, i) => {
-				one.where(t, places[i]);
-				if (one.spot && !one.trip) used.add(one.spot.job.name);
-				if (one.trip && !trips.has(one.trip)) {
-					trips.add(one.trip);
-					if (one.wants ?? one.next?.wants) swaps++;
+		return {
+			island,
+			crew,
+			live,
+			life: crew.life,
+			used: new Set(),
+			trips: new Set(),
+			talks: new Set(),
+			gifts: new Set(),
+			visits: new Set(),
+			brought: { banana: 0, book: 0 },
+			talked: 0,
+			quiet: 0,
+			swaps: 0,
+			bored: 0,
+			closest: Infinity
+		};
+	});
+	neighbours(stages.map(({ crew }) => crew));
+	const names = new Map(
+		stages.flatMap(({ island, life }) =>
+			life.residents.map((one, i) => [one, `${island.name}'s monkey ${i + 1}`])
+		)
+	);
+	const things = stages.flatMap(({ life }) => [...life.items]);
+	/** Since when a borrowed book has been away, and the longest of these times. */
+	const away = new Map();
+	let longest = 0;
+	const watch = (t) => {
+		stages[0].life.think(t);
+		const everyone = [];
+		for (const stage of stages) {
+			const { island, life, crew } = stage;
+			const { residents } = life;
+			for (const one of residents) {
+				const name = names.get(one);
+				const place = one.where(t, { x: 0, z: 0, facing: 0 });
+				everyone.push({
+					stage,
+					name,
+					y: place.y ?? 0,
+					x: place.x + island.at.x,
+					z: place.z + island.at.z
+				});
+				check(one.who.troop === crew, `${name} is drawn somewhere else at ${t.toFixed(1)}`);
+				if (one.spot && !one.trip) stage.used.add(one.spot.job.name);
+				if (one.trip && !stage.trips.has(one.trip)) {
+					stage.trips.add(one.trip);
+					if (one.wants ?? one.next?.wants) stage.swaps++;
+					if (one.trip.over) {
+						stage.visits.add(one.trip);
+						if (one.errand) stage.brought[one.errand.item.kind]++;
+					}
 				}
 				if (one.talk) {
 					const { talk, with: other } = one.talk;
-					(talk.item ? gifts : talks).add(talk);
-					quiet = Math.max(quiet, t - talked);
-					talked = t;
+					(talk.item ? stage.gifts : stage.talks).add(talk);
+					stage.quiet = Math.max(stage.quiet, t - stage.talked);
+					stage.talked = t;
 					const together = other.talk?.talk === talk;
-					check(together, `${island.name}: ${names[i]} talks to no one at ${t.toFixed(1)}`);
+					check(together, `${name} talks to no one at ${t.toFixed(1)}`);
 					const { x, z } = one.stays;
 					const apart = Math.hypot(x - other.stays.x, z - other.stays.z);
 					check(
@@ -344,59 +378,64 @@ try {
 						`${island.name}: two talk ${apart.toFixed(2)} apart at ${t.toFixed(1)}`
 					);
 				}
-				if (!one.trip) bored = Math.max(bored, t - one.until);
-				for (let j = 0; j < i; j++) {
-					const [a, b] = [places[i], places[j]];
-					const over = Math.abs((a.y ?? 0) - (b.y ?? 0));
-					if (over > OVER.head) continue;
-					const far = Math.hypot(a.x - b.x, a.z - b.z);
-					if (over < OVER.body) closest = Math.min(closest, far);
-					check(
-						far > (over < OVER.body ? 0.9 : 0.7),
-						`${island.name}: ${names[j]} walks into ${names[i]} at ${t.toFixed(1)}`
-					);
-				}
-			});
-			for (const { x, z } of walk.foresee(t))
-				places.forEach((p, i) =>
-					check(
-						p.y > OVER.head ||
-							Math.hypot(p.x + island.at.x - x, p.z + island.at.z - z) >
-								(p.y > OVER.body ? 0.7 : 1.1),
-						`${island.name}: ${names[i]} is in the way of a walker at ${t.toFixed(1)}`
-					)
-				);
-			for (const item of items) {
-				const having = residents.filter((one) => one.holds === item);
-				const fine = item.holder
-					? having.length === 1 && having[0].who === item.holder
-					: !having.length;
-				check(fine, `${island.name}: a ${item.kind} is lost at ${t.toFixed(1)}`);
+				if (!one.trip) stage.bored = Math.max(stage.bored, t - one.until);
 			}
 			const taken = residents.map((one) => one.spot).filter(Boolean);
 			check(new Set(taken).size === taken.length, `${island.name}: two at one spot`);
-		};
-		let last = null;
-		const held = [];
-		let t = 2;
-		for (; t < WATCHED; t += 1 / 30) {
-			watch(t);
+		}
+		everyone.forEach((a, i) => {
+			for (const b of everyone.slice(0, i)) {
+				const over = Math.abs(a.y - b.y);
+				if (over > OVER.head) continue;
+				const far = Math.hypot(a.x - b.x, a.z - b.z);
+				if (over < OVER.body) a.stage.closest = Math.min(a.stage.closest, far);
+				check(
+					far > (over < OVER.body ? 0.9 : 0.7),
+					`${b.name} walks into ${a.name} at ${t.toFixed(1)}`
+				);
+			}
+		});
+		for (const { x, z } of walk.foresee(t))
+			for (const p of everyone)
+				check(
+					p.y > OVER.head || Math.hypot(p.x - x, p.z - z) > (p.y > OVER.body ? 0.7 : 1.1),
+					`${p.name} is in the way of a walker at ${t.toFixed(1)}`
+				);
+		for (const item of things) {
+			const at = stages.filter(({ life }) => life.items.includes(item));
+			const having = stages.flatMap(({ life }) => life.residents.filter((o) => o.holds === item));
+			const fine =
+				at.length === 1 &&
+				(item.holder
+					? having.length === 1 && having[0].who === item.holder && item.holder.troop === at[0].crew
+					: !having.length && item.node.parent === at[0].crew.node);
+			check(fine, `A ${item.kind} is lost at ${t.toFixed(1)}`);
+			if (at[0]?.crew === item.troop) away.delete(item);
+			else if (!away.has(item)) away.set(item, t);
+			else longest = Math.max(longest, t - away.get(item));
+		}
+	};
+	const last = new Map();
+	const held = new Map();
+	let t = 2;
+	for (; t < WATCHED; t += 1 / 30) {
+		watch(t);
+		loads.clear();
+		for (const { crew, life, live } of stages) {
 			live(t, 1);
 			for (const spot of crew.spots) spot.move(t);
 			life.move(t);
-			const heads = residents.map(({ who }) => {
-				who.root.updateMatrixWorld(true);
-				return who.head.getWorldPosition(new Vector3());
-			});
-			heads.forEach((p, i) => {
-				const far = last ? p.distanceTo(last[i]) : 0;
-				check(
-					far < LEAP,
-					`${island.name}: ${names[i]} jumps by ${far.toFixed(2)} at ${t.toFixed(1)}`
-				);
-			});
-			last = heads;
-			residents.forEach(({ who, talk }, i) => {
+			life.tread();
+			crew.node.updateMatrixWorld(true);
+		}
+		for (const { life } of stages)
+			for (const one of life.residents) {
+				const { who, talk } = one;
+				const name = names.get(one);
+				const head = who.head.getWorldPosition(new Vector3());
+				const far = last.has(one) ? head.distanceTo(last.get(one)) : 0;
+				check(far < LEAP, `${name} jumps by ${far.toFixed(2)} at ${t.toFixed(1)}`);
+				last.set(one, head);
 				const now = who.hands.map((hand) => hand.getWorldPosition(new Vector3()));
 				const given = talk?.talk.item && t - talk.talk.from;
 				if (given > 3.4 && given < 4) {
@@ -404,47 +443,57 @@ try {
 					const apart = now[0].distanceTo(other);
 					check(
 						apart < GIVE,
-						`${island.name}: hands stay ${apart.toFixed(2)} apart to give something at ${t.toFixed(1)}`
+						`${name}: hands stay ${apart.toFixed(2)} apart to give something at ${t.toFixed(1)}`
 					);
 				}
-				const fast = held[i] && Math.max(...now.map((p, k) => p.distanceTo(held[i][k]))) * 30;
+				const before = held.get(one);
+				const fast = before && Math.max(...now.map((p, k) => p.distanceTo(before[k]))) * 30;
 				check(
 					!talk || !fast || fast < TALK.hand,
-					`${island.name}: ${names[i]} swings a hand at ${fast?.toFixed(1)} a second at ${t.toFixed(1)}`
+					`${name} swings a hand at ${fast?.toFixed(1)} a second at ${t.toFixed(1)}`
 				);
-				held[i] = now;
-			});
-		}
-		for (; t < LIFE; t += 0.25) watch(t);
+				held.set(one, now);
+			}
+	}
+	for (; t < LIFE; t += 0.25) watch(t);
+	for (const { island, crew, used, gifts, visits, brought, quiet, bored } of stages) {
 		check(gifts.size, `${island.name}: nobody gives anything away`);
+		check(visits.size > VISITS, `${island.name}: only ${visits.size} go to another island`);
+		check(brought.banana + brought.book, `${island.name}: nobody takes anything along`);
 		check(quiet < TALK.quiet, `${island.name}: nobody talks for ${quiet.toFixed(0)} seconds`);
 		check(bored < BORED, `${island.name}: someone waits ${bored.toFixed(0)} seconds to get away`);
 		for (const { job } of crew.spots)
 			check(used.has(job.name), `${island.name}: nobody ever goes to ${job.name}`);
-		// While someone looks at a project, a monkey comes to it and stays
+	}
+	check(longest < AWAY, `A book is away for ${longest.toFixed(0)} seconds`);
+	// While someone looks at a project, a monkey comes to it and stays
+	for (const { island, life } of stages)
 		for (const [bench, { spots }] of Object.entries(island.benches)) {
 			life.watch(spots);
 			for (const from = t; t < from + 200; t += 0.25) {
 				watch(t);
 				const there = spots.every((name) =>
-					residents.some((one) => one.spot?.job.name === name && !one.trip)
+					life.residents.some((one) => one.spot?.job.name === name && !one.trip)
 				);
 				check(there || t < from + 60, `${island.name}: nobody is at ${bench} at ${t.toFixed(1)}`);
 			}
 			life.watch([]);
 		}
+	for (const stage of stages)
 		days.push({
-			name: island.name,
-			monkeys: residents.length,
-			trips: trips.size,
-			'to a taken spot': swaps,
-			talks: talks.size,
-			gifts: gifts.size,
-			'longest quiet': Math.round(quiet),
-			closest: +closest.toFixed(2),
-			'longest bored': Math.round(bored)
+			name: stage.island.name,
+			monkeys: stage.life.residents.length,
+			trips: stage.trips.size,
+			'to a taken spot': stage.swaps,
+			talks: stage.talks.size,
+			gifts: stage.gifts.size,
+			'to the other island': stage.visits.size,
+			'bananas taken': stage.brought.banana,
+			'books taken': stage.brought.book,
+			'longest quiet': Math.round(stage.quiet),
+			closest: +stage.closest.toFixed(2),
+			'longest bored': Math.round(stage.bored)
 		});
-	}
 	console.table(days);
 } finally {
 	await vite.close();

@@ -5,7 +5,7 @@ import { lasts, SHUFFLE, shuffled, turning, walked, wrap } from './gait';
 import type { Item, Lying } from './items';
 import { seeded } from './kit';
 import { climbing, descending, downAt, holdAt, type Hold, type Hop } from './ladder';
-import { floorAt } from './map';
+import { floorAt, ground, loads, onBridge, STEP } from './map';
 import { PACE, SIZE, type Monkey, type Stance } from './monkey';
 import { leap, Trails, type Climb, type Need, type Spot, type Trail } from './spots';
 import { Gift, Talk, type Meeting } from './talk';
@@ -29,8 +29,8 @@ const HOP = 0.75;
 const BEAT = 0.25;
 /** Nobody moves before everything has risen. */
 const FIRST = 7;
-/** Steps in time when looking ahead, in seconds. */
-const LOOK = 0.12;
+/** Steps in time when looking ahead, in seconds. Two of them fit in a beat, so they fall on the same times again. */
+const LOOK = BEAT / 2;
 /** Seconds that a monkey looks at where it is going before it gets up. */
 const NOTICE = 1;
 /** The same with its arms over a rim, so there is time to take something out. */
@@ -43,6 +43,10 @@ const ANSWER = 2.25;
 const ANSWERED = 3.25;
 /** Seconds after which someone who finds no way looks at every spot, and at longer ways. */
 const STUCK = 15;
+/** Seconds for which someone looks for a way to another island, before it stays on this one. */
+const ROAM = 12;
+/** How likely it is that someone goes there next, and how much more for each one who is here too many, and with something to take along. */
+const ROAMS = { usual: 0.3, each: 0.15, item: 0.3 };
 /** Seconds after which a visitor stops waiting for a spot. */
 const PATIENCE = 10;
 /** Seconds that someone stands between others who are in the way before they make room. */
@@ -143,6 +147,19 @@ interface Rungs extends Climb {
 	up: boolean;
 }
 
+/** A way over a bridge to those who live on the other side of it. */
+interface Bridge {
+	life: Life;
+	/** The points of the trails here and there that it joins. */
+	from: string;
+	to: string;
+}
+/** From when on someone on a trip belongs to those on the other side of the bridge. */
+interface Crossing {
+	life: Life;
+	t: number;
+}
+
 /** The whole way from one place to another, known in advance to the second. */
 class Trip {
 	readonly legs: Leg[] = [];
@@ -237,6 +254,29 @@ class Trip {
 		const end = up ? { x: (up.onto ?? up.top)[0], z: (up.onto ?? up.top)[2] } : way[way.length - 1];
 		turnTo(end, goal.facing - spin(facing, goal.facing, leap(end, goal) > 0));
 		this.end = Math.ceil(clock / BEAT) * BEAT;
+	}
+
+	/** Whom it leads to over a bridge, if it does. */
+	over?: Crossing;
+
+	/** The same trip, seen from somewhere else. Only its end is walked there, so ladders on the way down stay behind. */
+	moved(dx: number, dz: number): Trip {
+		const to = <P extends { x: number; z: number }>(p: P) => ({ ...p, x: p.x + dx, z: p.z + dz });
+		const legs = this.legs.map((leg) => ({
+			...leg,
+			at: to(leg.at),
+			path: leg.path && {
+				x: leg.path.x.map((x) => x + dx),
+				z: leg.path.z.map((z) => z + dz),
+				far: leg.path.far
+			}
+		}));
+		return Object.assign(Object.create(Trip.prototype) as Trip, this, {
+			legs,
+			origin: to(this.origin),
+			goal: to(this.goal),
+			over: undefined
+		});
 	}
 
 	private get pace() {
@@ -356,6 +396,9 @@ function along<P extends { x: number; z: number }>(path: Path, gone: number, to:
 	return to;
 }
 
+/** Someone whose ways are known in advance. */
+type Seen = Pick<Resident, 'trip' | 'where'>;
+
 /** One monkey that lives on an island and decides for itself where to go. */
 class Resident {
 	/** Where it works or is heading for. */
@@ -396,6 +439,8 @@ class Resident {
 	private asked = NaN;
 	/** When it has had enough of what it does. */
 	until = 0;
+	/** From 0 to 1. The lower it is, the more it feels like going to another island next. */
+	roams = 1;
 	/** How much it feels like each kind of thing, from 0 on. */
 	needs: Record<Need, number>;
 	/** The last few spots it was at. */
@@ -559,10 +604,12 @@ class Resident {
 	/** How far its head turns towards where it is going, at time `t` of a trip. */
 	private ahead(t: number) {
 		const { trip, now, spot, wants } = this;
-		const to = (wants ?? spot)?.job.at;
-		if (!trip || !to) return 0;
+		const at = wants ?? spot;
+		if (!trip || !at) return 0;
+		// Seen from here, a spot on another island is only known as the end of the trip
+		const to = trip.over ? trip.goal : placeOf(at);
 		this.where(t, now);
-		const [x, z] = [to[0] - now.x, to[2] - now.z];
+		const [x, z] = [to.x - now.x, to.z - now.z];
 		// Something behind it can't be seen, so the head comes round with the body
 		const turn = Math.sin(wrap(Math.atan2(x, z) - now.facing)) * 0.8;
 		return turn * smooth(Math.hypot(x, z) / 0.8) * smooth((trip.end - t) / 0.5);
@@ -587,7 +634,9 @@ class Resident {
 			this.errand && spot?.job.rim
 				? null
 				: goal
-					? placeOf(goal)
+					? trip?.over
+						? trip.goal
+						: placeOf(goal)
 					: talk
 						? about && talk.talk.points(t, talk.side)
 							? about
@@ -788,11 +837,17 @@ function between(a: Place, b: Place, k: number, to: Place) {
  * once it knows a way on which it meets nobody, so nobody ever has to stop or step aside on the way.
  */
 export class Life {
+	/** Those who are here now. Whoever crosses a bridge joins the others half way. */
 	readonly residents: Resident[] = [];
 	/** Who else is there but never moves. Whoever is up on something needs less room. */
 	fixtures: (Place & { apart?: number })[] = [];
-	/** How high the ground is at a place. */
-	floor = floorAt;
+	/** How high the ground of the island is at a place. */
+	land = floorAt;
+	/** The life on all islands, in the order in which they decide. */
+	private world: Life[] = [this];
+	private bridges: Bridge[] = [];
+	/** How many live here at first. */
+	private home = 0;
 	/** Something further away that those who can see it look up at, while there is something to see. */
 	sight: ((t: number) => Place | null) | null = null;
 	/** When the light last changed. */
@@ -800,6 +855,7 @@ export class Life {
 	private trails: Trails;
 	/** The walkers from other islands. */
 	private passers: Foresee = () => [];
+	private ahead = new Map<number, Place[]>();
 	/** The names of spots that a visitor of the page looks at up close. Someone always stays there. */
 	private watched: string[] = [];
 	private rand: () => number;
@@ -815,6 +871,61 @@ export class Life {
 		troop.life = this;
 		this.rand = seeded(seed);
 		this.trails = new Trails([{ id: '', at: new Vector3(), trail }]);
+	}
+
+	/** Lets monkeys walk between islands. Each bridge leads one way, from one point of the trails to another. */
+	static join(world: Life[], bridges: { from: [Life, string]; to: [Life, string] }[]) {
+		for (const life of world) life.world = world;
+		for (const { from, to } of bridges)
+			from[0].bridges.push({ life: to[0], from: from[1], to: to[1] });
+	}
+
+	/** How high the ground or the bridge is at a place. */
+	floor(x: number, z: number) {
+		const { middle } = this;
+		const [wx, wz] = [x + middle.x, z + middle.z];
+		return onBridge(wx, wz, STEP) ? ground(wx, wz) - middle.y : this.land(x, z);
+	}
+
+	/** Lets the planks of the bridges sink under those who walk there. */
+	tread() {
+		for (const { trip, who } of this.residents)
+			if (trip) loads.add(hand.copy(who.root.position).add(this.middle));
+	}
+
+	/** Everyone on all islands. */
+	private get everyone() {
+		return this.world.flatMap((life) => life.residents);
+	}
+
+	/** Those who are on the way here from other islands, seen from here. */
+	private coming(): Seen[] {
+		return this.world
+			.filter((life) => life !== this)
+			.flatMap((life) =>
+				life.residents
+					.filter((one) => one.trip?.over?.life === this)
+					.map((one) => this.seen(life, one))
+			);
+	}
+
+	/** How far the middle of another island is from this one. */
+	private to({ middle }: Life) {
+		return [middle.x - this.middle.x, middle.z - this.middle.z];
+	}
+
+	/** Someone on another island as seen from here. */
+	private seen(life: Life, one: Seen): Seen {
+		const [dx, dz] = this.to(life);
+		return {
+			trip: one.trip,
+			where(t, to) {
+				one.where(t, to);
+				to.x += dx;
+				to.z += dz;
+				return to;
+			}
+		};
 	}
 
 	/** Tells everyone here where the walkers from other islands will be. */
@@ -835,7 +946,7 @@ export class Life {
 		one.stays = placeOf(spot);
 		// The first ones get up soon, and the others one by one
 		one.until = FIRST + ((this.residents.length * 5) % 9) * 7 + this.rand() * 5;
-		this.residents.push(one);
+		this.home = this.residents.push(one);
 		return this;
 	}
 
@@ -846,12 +957,13 @@ export class Life {
 
 	/** Decides everything up to time `t`. */
 	think(t: number) {
-		for (; this.beat * BEAT <= t; this.beat++) this.decide(this.beat * BEAT);
+		// Beat by beat on all islands together, or the day would depend on how fast pictures are drawn
+		while (this.beat * BEAT <= t) for (const life of this.world) life.decide(life.beat++ * BEAT);
 	}
 
 	private decide(t: number) {
 		const { residents } = this;
-		for (const one of residents) {
+		for (const one of [...residents]) {
 			for (const need of Object.keys(one.needs) as Need[]) one.needs[need] += BEAT / 150;
 			one.lonely += BEAT / 120;
 			this.handle(one, t);
@@ -859,6 +971,7 @@ export class Life {
 			if (spot && !trip) one.needs[spot.job.fills] *= 1 - BEAT / 30;
 			if (one.next && t >= trip!.start) this.depart(one, t);
 			else if (trip && t >= trip.end) this.arrive(one, trip, t);
+			else if (trip?.over && t >= trip.over.t) this.hand(one, trip, trip.over.life);
 			if (one.guest?.no && t > one.guest.from + ANSWERED) one.guest = null;
 		}
 		for (const one of residents) {
@@ -881,9 +994,29 @@ export class Life {
 		this.turn++;
 	}
 
-	/** Everything on this island that monkeys carry around. */
+	private stock?: Item[];
+	/** Everything on this island that monkeys carry around, wherever it comes from. */
 	get items() {
-		return this.troop.spots.flatMap((spot) => spot.job.store ?? []);
+		return (this.stock ??= this.troop.spots.flatMap((spot) => spot.job.store ?? []));
+	}
+
+	/** Hands something over to those on another island. */
+	private send(item: Item, to: Life) {
+		if (to === this) return;
+		this.items.splice(this.items.indexOf(item), 1);
+		to.items.push(item);
+		this.troop.pass(item.node, to.troop);
+	}
+
+	/** Half way over a bridge someone joins those on the other side, with all it has. */
+	private hand(one: Resident, trip: Trip, to: Life) {
+		const { residents } = this;
+		residents.splice(residents.indexOf(one), 1);
+		if (one.holds) this.send(one.holds, to);
+		one.who.join(to.troop);
+		const [dx, dz] = to.to(this);
+		one.trip = trip.moved(dx, dz);
+		to.residents.push(one);
 	}
 
 	/** Goes on with whatever someone does with its left hand. */
@@ -893,7 +1026,7 @@ export class Life {
 			const { item, to } = errand;
 			const over = !to && spot?.job.rim && one.trip;
 			one.taken = over ? { at: item.lies.at, from: t, until: one.trip!.start + HOP } : null;
-			if (to) item.lay(to, t);
+			if (to) item.lay(to, t, this.troop);
 			else item.give(one.who, t);
 			one.holds = to ? null : item;
 			one.errand = null;
@@ -911,7 +1044,9 @@ export class Life {
 			const item = one.holds!;
 			item.left = 0;
 			item.lay(item.home, t);
-			this.eaten.push({ item, at: t });
+			const home = item.troop.life!;
+			home.eaten.push({ item, at: t });
+			this.send(item, home);
 			one.meal = one.holds = null;
 		}
 		// Sees to what it has as soon as it sits or stands at its work
@@ -968,7 +1103,7 @@ export class Life {
 		const empty = troop.spots.find(
 			(spot) =>
 				this.watched.includes(spot.job.name) &&
-				!residents.some((one) => (one.next ? one.next.spot : one.spot) === spot)
+				!this.everyone.some((one) => (one.next ? one.next.spot : one.spot) === spot)
 		);
 		if (!empty) return;
 		const goal = placeOf(empty);
@@ -995,11 +1130,12 @@ export class Life {
 		spot.take(one.who, HOP, t);
 		one.past = [spot, ...one.past].slice(0, 3);
 		one.settled = t;
+		one.roams = this.rand();
 		one.until = t + (40 + this.rand() * 80) * (spot.job.fills === 'rest' ? 1.4 : 1);
 	}
 
 	/** How much this one would like to be at a spot. */
-	private wish(one: Resident, spot: Spot) {
+	private wish(one: Resident, spot: Spot, from: { x: number; z: number } = one.stays) {
 		const at = placeOf(spot);
 		const past = one.past.indexOf(spot);
 		return (
@@ -1016,21 +1152,64 @@ export class Life {
 			// One thing leads to another
 			((one.spot ?? one.past[0])?.job.next?.includes(spot.job.name) ? 0.9 : 0) -
 			(past < 0 ? 0 : 1 - past * 0.3) -
-			Math.hypot(at.x - one.stays.x, at.z - one.stays.z) * 0.04 +
+			Math.hypot(at.x - from.x, at.z - from.z) * 0.04 +
 			this.rand() * 0.6
 		);
 	}
 
 	/** Everyone who works at this spot, waits for it or is on the way to it. */
 	private at(spot: Spot) {
-		return this.residents.filter((one) =>
+		return this.everyone.filter((one) =>
 			[one.spot, one.wants, one.next?.spot, one.next?.wants].includes(spot)
 		);
+	}
+
+	/** How likely it is that whoever leaves this spot goes to another island. */
+	private urge(here: Spot) {
+		if (!this.bridges.length) return 0;
+		const living = this.everyone.filter(
+			({ trip, who }) => (trip?.over?.life ?? who.troop.life) === this
+		).length;
+		return (
+			ROAMS.usual +
+			(this.lent(here) || this.ready(here) ? ROAMS.item : 0) +
+			ROAMS.each * (living - this.home)
+		);
+	}
+
+	/** Something from another island that lies at this spot. */
+	private lent({ job }: Spot) {
+		return this.items.find((o) => !o.holder && o.lies === job.desk && o.troop !== this.troop);
+	}
+
+	/** Looks for a way to a free spot on another island, and takes something along. */
+	private roam(one: Resident, here: Spot, t: number) {
+		const bridge = this.bridges[Math.floor(this.rand() * this.bridges.length)];
+		const { life } = bridge;
+		const free = life.troop.spots.filter((spot) => !spot.job.climb && !life.at(spot).length);
+		let item = this.lent(here) ?? this.ready(here);
+		/** The spots where someone could see to it. */
+		let spots = free.filter(
+			(spot) => item && (item.kind === 'book' ? life.place(item, spot) : !spot.job.store)
+		);
+		if (!spots.length) [item, spots] = [undefined, free];
+		const entry = life.trails.points.get(`:${bridge.to}`)!;
+		const best = spots
+			.map((spot) => ({ spot, wish: life.wish(one, spot, entry) }))
+			.sort((a, b) => b.wish - a.wish)
+			.slice(0, 4);
+		if (!best.length) return;
+		const { spot } = best[Math.floor(this.rand() * best.length)];
+		const trip = this.cross(one, t, spot, bridge);
+		if (!trip) return;
+		this.go(one, trip, spot, null);
+		if (item) one.errand = { item, to: null, from: t };
 	}
 
 	private leave(one: Resident, t: number) {
 		const { spot: here, holds } = one;
 		if (here && !one.guest) {
+			if (one.roams < this.urge(here) && t - one.until < ROAM) return this.roam(one, here, t);
 			const item = this.ready(here);
 			// Tries for a while, and then goes without
 			if (item && t - one.until < 4 && this.visit(one, t, item)) return;
@@ -1269,9 +1448,13 @@ export class Life {
 	/** Whether anyone from another island touches this place at time `t`. */
 	private pass(t: number, p: Place) {
 		const { x, z } = this.middle;
-		return this.passers(t).some((q) =>
-			touch(p, { x: q.x - x, z: q.z - z, facing: q.facing }, true, WIDE)
-		);
+		// Those who look for a way ask about the same moments again and again
+		let there = this.ahead.get(t);
+		if (!there) {
+			if (this.ahead.size > 1000) this.ahead.clear();
+			this.ahead.set(t, (there = this.passers(t)));
+		}
+		return there.some((q) => touch(p, { x: q.x - x, z: q.z - z, facing: q.facing }, true, WIDE));
 	}
 
 	/** The way past everyone who stays where they are. It may be a bit longer than usual, or up to twice as long if `far`. */
@@ -1308,18 +1491,57 @@ export class Life {
 
 	/** Looks for a way on which it meets nobody. */
 	private plan(one: Resident, now: number, goal: Place, spot: Spot | null) {
-		const t = now + (one.spot ? (one.spot.job.rim ? LONG_NOTICE : NOTICE) : 0);
-		const others = this.residents.filter((o) => o !== one);
+		const t = now + notice(one);
 		const origin = one.stays;
 		const from = one.spot ? `:${one.spot.job.door}` : this.nearest(origin);
 		const to = spot ? `:${spot.job.door}` : this.nearest(goal);
 		// Nobody goes a long way round someone, unless there has been no other way for a while
 		const way = this.way(one, from, to, now - one.until > (one.spot ? STUCK : 3));
 		if (!way) return null;
+		const ladders = { down: one.spot?.job.climb, up: spot?.job.climb };
+		const trip = new Trip(t, origin, goal, way, one.who.size, ladders, this.land);
+		return this.clear(one, trip, now, [...this.residents, ...this.coming()]) ? trip : null;
+	}
+
+	/** Looks for a way to a spot on the other side of a bridge on which it meets nobody. */
+	private cross(one: Resident, now: number, spot: Spot, { life, from, to }: Bridge) {
+		const { job } = one.spot!;
+		const here = this.way(one, `:${job.door}`, `:${from}`, true);
+		const there = here && life.way(one, `:${to}`, `:${spot.job.door}`, true);
+		if (!there) return null;
+		const [dx, dz] = this.to(life);
+		const on = there.map(({ x, z }) => ({ x: x + dx, z: z + dz }));
+		const { x, z, facing } = placeOf(spot);
+		const trip = new Trip(
+			now + notice(one),
+			one.stays,
+			{ ...placeOf(spot), x: x + dx, z: z + dz, facing },
+			[...here, ...on],
+			one.who.size,
+			{ down: job.climb },
+			this.land
+		);
+		// Half way over the bridge
+		const [a, b] = [here[here.length - 1], on[0]];
+		const past = (p: Place) =>
+			(p.x - (a.x + b.x) / 2) * (b.x - a.x) + (p.z - (a.z + b.z) / 2) * (b.z - a.z) > 0;
+		const at: Place = { x: 0, z: 0, facing: 0 };
+		let t = Math.ceil(trip.walks / BEAT) * BEAT;
+		while (!past(trip.at(t, at))) t += BEAT;
+		trip.over = { life, t };
+		const all = [
+			...this.residents,
+			...this.coming(),
+			...[...life.residents, ...life.coming()].map((o) => this.seen(life, o))
+		];
+		return this.clear(one, trip, now, all) ? trip : null;
+	}
+
+	/** Whether someone meets nobody on a trip, nor at its end. */
+	private clear(one: Resident, trip: Trip, now: number, all: Seen[]) {
+		const others = all.filter((o) => o !== one);
 		const here: Place = { x: 0, z: 0, facing: 0 };
 		const there: Place = { x: 0, z: 0, facing: 0 };
-		const ladders = { down: one.spot?.job.climb, up: spot?.job.climb };
-		const trip = new Trip(t, origin, goal, way, one.who.size, ladders, this.floor);
 		const before = one.trip;
 		one.trip = trip;
 		const done = others.reduce(
@@ -1341,7 +1563,7 @@ export class Life {
 			);
 		}
 		one.trip = before;
-		return clear ? trip : null;
+		return clear;
 	}
 
 	private direct = new Map<string, number>();
@@ -1381,7 +1603,7 @@ export class Life {
 		}
 		for (const item of this.items) item.move(t, lit);
 		const all = [
-			...residents.map((one) => ({ ...one.where(t, spare) })),
+			...[...residents, ...this.coming()].map((one) => ({ ...one.where(t, spare) })),
 			...this.passers(t).map((p) => ({ ...p, x: p.x - this.middle.x, z: p.z - this.middle.z }))
 		];
 		residents.forEach(({ who }, i) => {
@@ -1412,6 +1634,9 @@ export class Life {
 		});
 	}
 }
+
+/** Seconds that a monkey looks where it is going before it gets up. */
+const notice = ({ spot }: Resident) => (spot ? (spot.job.rim ? LONG_NOTICE : NOTICE) : 0);
 
 /** The middle of an ear, seen from above. */
 function tip({ x, z, facing }: Place, side: 0 | 1) {
