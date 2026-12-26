@@ -164,7 +164,7 @@ export function createRider() {
 	const glass = new Mesh(new SphereGeometry(0.58, 40, 28), clear);
 	const shine = new Mesh(
 		new SphereGeometry(0.075, 12, 8),
-		new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false })
+		new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false })
 	);
 	// Up and to the left, as the camera sees it
 	shine.position.set(0.05, 0.4, 0.42);
