@@ -95,10 +95,12 @@ export function bookTool(troop: Troop, cover: string, x: number, y: number, z: n
 
 /** A ladder. Whoever climbs it stands on the ground at the door of a spot first. */
 export interface Climb {
-	/** Which way someone on it faces, how far away from it that one is, and how far apart its rungs are. */
+	/** Which way someone on it faces, and how far away from it the feet are at its upper end. */
 	facing: number;
 	gap: number;
+	/** How far apart its rungs are, and how much further away it gets with each step up, if it leans. */
 	rung: number;
+	lean?: number;
 	/** Where the feet are at its upper end. */
 	top: Size;
 	/** Where to step from there, if that isn't the place itself. */

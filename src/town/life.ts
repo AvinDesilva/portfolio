@@ -4,6 +4,7 @@ import { smooth } from './ease';
 import { lasts, SHUFFLE, shuffled, turning, walked, wrap } from './gait';
 import type { Item, Lying } from './items';
 import { seeded } from './kit';
+import { climbing, holdAt, type Hold } from './ladder';
 import { floorAt } from './map';
 import { PACE, SIZE, type Monkey, type Stance } from './monkey';
 import { leap, Trails, type Climb, type Need, type Spot, type Trail } from './spots';
@@ -86,8 +87,7 @@ const TAIL = { long: 1.15, room: 0.62 };
 const OVER = { head: 1.7, body: 0.55, apart: 0.72 };
 /** From this height on, a place counts as off the ground. */
 const HIGH = 0.7;
-/** How fast it climbs a ladder, and how many seconds it takes to get from there onto what it leads to. */
-const CLIMB = 0.75;
+/** How many seconds it takes to get from a ladder onto what it leads to. */
 const ONTO = 1.1;
 
 /** How the hand turns that holds a tool while its owner talks. */
@@ -309,23 +309,23 @@ class Trip {
 interface Moving {
 	phase?: number;
 	effort?: number;
-	/** `climbed` is how far up the feet are, and `pull` how far it has got from there over the edge. */
-	ladder?: Climb & { climbed: number; pull: number };
+	/** `hold` is how it holds on, and `pull` how far it has got from there over the edge. */
+	ladder?: Climb & { hold: Hold; pull: number };
 }
 
 /** How many seconds a ladder takes from the ground on. */
-const ladderTime = ({ top, onto }: Climb, low: number) =>
-	lasts(top[1] - low, CLIMB) + (onto ? ONTO : 0);
+const ladderTime = ({ top, onto, rung }: Climb, low: number) =>
+	climbing(top[1] - low, rung) + (onto ? ONTO : 0);
 
 /** Where someone is on a ladder, `time` seconds after it left the ground. */
 function onLadder(climb: Rungs, time: number, long: number, to: Place & Moving) {
-	const { top, onto, low, facing, foot } = climb;
+	const { top, onto, low, facing, foot, rung } = climb;
 	const steps = long - (onto ? ONTO : 0);
-	const { gone } = walked(Math.min(steps, time), top[1] - low, CLIMB);
-	const k = gone / (top[1] - low);
+	const hold = holdAt(Math.min(steps, time), top[1] - low, rung);
+	const k = hold.up / (top[1] - low);
 	to.x = foot.x + (top[0] - foot.x) * k;
 	to.z = foot.z + (top[2] - foot.z) * k;
-	to.y = low + gone;
+	to.y = low + hold.up;
 	to.facing = facing;
 	const pull = Math.max(0, (time - steps) / ONTO);
 	if (onto && pull) {
@@ -336,7 +336,9 @@ function onLadder(climb: Rungs, time: number, long: number, to: Place & Moving) 
 		to.z += (onto[2] - top[2]) * ahead;
 	}
 	to.effort = Math.min(1, time / 0.35);
-	to.ladder = { ...climb, climbed: gone, pull };
+	const away = Math.hypot(foot.x - top[0], foot.z - top[2]) * (1 - k);
+	const gap = climb.gap + away - (climb.lean ?? 0) * (top[1] - low - hold.up);
+	to.ladder = { ...climb, gap, hold, pull };
 	return to;
 }
 
@@ -499,10 +501,10 @@ class Resident {
 	}
 
 	/** Goes up or down a ladder, and pulls itself up over the edge at its end. */
-	private climb({ climbed, gap, rung, pull, onto }: NonNullable<Moving['ladder']>) {
+	private climb({ hold, gap, lean, pull, onto }: NonNullable<Moving['ladder']>) {
 		const { who, now, still } = this;
 		const { x, z, facing } = now;
-		who.climb(climbed, gap, rung);
+		who.climb(hold, gap, lean);
 		who.curl(...CARRY);
 		who.place(x, now.y!, z, facing);
 		if (pull && onto) {

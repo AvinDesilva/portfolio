@@ -924,7 +924,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		at: [-0.9, y + 0.7, -2.6],
 		facing: Math.PI,
 		door: 'ladder',
-		climb: { facing: Math.PI, gap: 0.37, rung: 0.32, top: [-0.9, y + 0.7, -2.6] },
+		climb: { facing: Math.PI, gap: 0.28, rung: 0.32, lean: 0.134, top: [-0.9, y + 0.7, -2.6] },
 		next: ['studying', 'armchair'],
 		fills: 'learn',
 		tool: found,

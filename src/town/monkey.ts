@@ -1,8 +1,8 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { ARM, Creature, type Part, type Size, type Troop, TUFT } from './crowd';
 import { BUTTON } from './clothes';
-import { smooth } from './ease';
 import { MOUTH, onFace, SKULL } from './face';
+import type { Hold } from './ladder';
 import { openBook } from './props';
 
 export interface Look {
@@ -61,11 +61,11 @@ export const PACE = (4 * STEP * SIZE) / (Math.PI * 2);
 /** The length of arm that `work` is measured in. */
 const WORK = 0.35;
 const DOWN = new Vector3(0, -1, 0);
-/** How low the body is on a ladder, and how far it leans away from it. */
+/** How low the hips are on a ladder, and how far it leans away from it. */
 const LOW = 0.2;
 const LEAN_BACK = -0.28;
-const ACROSS = new Vector3(1, 0, 0);
 // Used again for every grip
+const leaning = new Quaternion();
 const aim = new Vector3();
 const pole = new Vector3();
 const upper = new Vector3();
@@ -526,36 +526,36 @@ export class Monkey extends Creature {
 	}
 
 	/**
-	 * One moment on a ladder, with the feet `up` above the ground. The ladder is `gap` in front, and its rungs are
-	 * `rung` apart. Each hand and each foot holds on to one until the next one is close.
+	 * One moment on a ladder, which is `gap` in front of the feet and may `lean` away. The arms do the work, because the
+	 * legs are too short to step from rung to rung: they rest against the ladder, and hang while the arms pull.
 	 */
-	climb(up: number, gap: number, rung: number) {
+	climb({ up, hands, lead, stretch, hang, sink }: Hold, gap: number, lean = 0) {
 		this.aloft();
 		const { body, head, size } = this;
-		body.position.y = LOW;
-		body.rotation.x = LEAN_BACK;
-		head.rotation.x = -0.12 - LEAN_BACK;
-		const step = rung / size;
+		const side = lead ? 1 : -1;
+		body.position.y = LOW - sink * 0.05;
+		body.rotation.set(LEAN_BACK, 0, side * stretch * 0.09);
+		head.rotation.set(-0.12 - LEAN_BACK - stretch * 0.2, side * stretch * 0.12, 0);
+		leaning.copy(body.quaternion).invert();
 		for (const s of [0, 1] as const) {
-			/** How far a hand or foot is above the middle of what it does, in rungs. */
-			const above = (turn: number) => {
-				const u = up / rung + turn;
-				const n = Math.floor(u);
-				return n + smooth((u - n - 0.55) / 0.45) - up / rung;
-			};
-			const side = s ? 1 : -1;
-			point.set(side * 0.14, 0.72 + above(s * 0.5) * step, gap / size - 0.09);
-			point.y -= LOW;
-			point.applyAxisAngle(ACROSS, -LEAN_BACK);
-			this.grab(s, point.x, point.y, point.z, [side, -0.6, -0.4]);
-			// The other foot goes along with the hand
-			const down = LOW - 0.08 - above(0.5 - s * 0.5) * step * 0.8;
-			const ahead = gap / size - 0.2;
-			const lean = Math.atan2(-ahead, down);
+			const out = s ? 1 : -1;
+			const [high, off] = hands[s];
+			point.set(
+				out * 0.14,
+				(high - up) / size,
+				(gap + lean * (high - up)) / size - 0.09 - off * 0.12
+			);
+			point.sub(body.position).applyQuaternion(leaning);
+			this.grab(s, point.x, point.y, point.z, [out, -0.4, -0.5]);
+			// One leg trails a bit behind the other
+			const loose = hang * (s === lead ? 1 : 0.75);
+			const down = 0.13 + loose * 0.165;
+			const ahead = gap / size - 0.2 - loose * 0.12;
+			const slant = Math.atan2(-ahead, down);
 			const bend = Math.acos(Math.min(1, Math.hypot(ahead, down) / LEG));
-			this.hips[s].rotation.set(lean - bend - LEAN_BACK, 0, 0);
+			this.hips[s].rotation.set(slant - bend - LEAN_BACK, 0, 0);
 			this.knees[s].rotation.x = bend * 2;
-			this.ankles[s].rotation.x = -lean - bend;
+			this.ankles[s].rotation.x = -slant - bend + loose * 0.4;
 		}
 	}
 
@@ -579,15 +579,15 @@ export class Monkey extends Creature {
 		const x = side ? 0.42 : -0.42;
 		const up = Math.sqrt(long * long - (foot - hand) ** 2);
 		// From the ground's directions to those of the body
-		turned.copy(body.quaternion).invert();
+		leaning.copy(body.quaternion).invert();
 		const way = tip
 			.set(0, -up, foot - hand)
 			.normalize()
-			.applyQuaternion(turned);
+			.applyQuaternion(leaning);
 		point
 			.set(x, 0.012 + lift + up, hand)
 			.sub(body.position)
-			.applyQuaternion(turned);
+			.applyQuaternion(leaning);
 		this.grab(side, point.x, point.y, point.z);
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
 	}
