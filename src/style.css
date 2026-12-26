@@ -754,24 +754,61 @@ section h2 + p {
 	text-align: center;
 	text-shadow: 0 0 8px var(--sky);
 }
-#tour .hand {
-	width: 132px;
+#tour .beat {
+	width: 240px;
 	overflow: visible;
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#tour .hand {
+	transform: translate(var(--from));
 	fill: rgb(255 255 255 / 0.32);
 	stroke: rgb(255 255 255 / 0.92);
 	stroke-width: 0.9;
-	stroke-linecap: round;
-	stroke-linejoin: round;
 }
 #tour .crease {
 	fill: none;
 }
-/* Where the finger touches */
-#tour circle {
-	fill: rgb(255 255 255 / 0.28);
-	stroke: none;
+/* Two dots, and the track that joins them */
+#tour .track {
+	stroke: rgb(255 255 255 / 0.16);
+}
+#tour .line {
+	stroke: rgb(255 255 255 / 0.55);
+	stroke-width: 2.5;
+	stroke-dasharray: 1 8;
+}
+#tour .done {
+	stroke: var(--orange);
+	stroke-width: 5;
+	stroke-dasharray: 1 2;
+	stroke-dashoffset: 1;
+}
+#tour .dot {
+	fill: color-mix(in srgb, var(--orange) 78%, transparent);
+	stroke: #fff;
+	stroke-width: 3;
+}
+#tour .ring,
+#tour .burst {
+	stroke: #fff;
+	stroke-width: 2.5;
+	opacity: 0;
+}
+#tour .burst {
+	stroke: var(--orange);
+	stroke-width: 4;
+}
+#tour :is(.dot, .ring, .burst) {
 	transform-box: fill-box;
 	transform-origin: center;
+}
+#tour text {
+	fill: #fff;
+	font-size: 19px;
+	font-weight: 750;
+	text-anchor: middle;
 }
 #tour button {
 	min-height: 44px;
@@ -804,94 +841,272 @@ section h2 + p {
 		opacity: 0;
 	}
 }
+/*
+ * One round takes 2.4 seconds. A ring closes in on the first dot and meets it on the beat, at 25%. The hand then slides
+ * along the track, and reaches the second dot on the beat, at 75%, just as the ring there closes. A double tap is
+ * quicker: its second beat is at 45%.
+ */
 @media (prefers-reduced-motion: no-preference) {
-	#tour circle {
-		animation: press 2.2s ease-in-out infinite;
+	#tour .hand {
+		animation: beat-slide 2.4s linear infinite;
 	}
-	#tour [data-gesture='turn'] .hand {
-		animation: swipe-across 2.2s ease-in-out infinite;
+	#tour .done {
+		animation: beat-fill 2.4s linear infinite;
 	}
-	#tour [data-gesture='tilt'] .hand {
-		animation: swipe-up 2.2s ease-in-out infinite;
+	#tour .first .ring {
+		animation: beat-ring-first 2.4s linear infinite;
 	}
-	#tour [data-gesture='move'] .hand {
-		animation: pull-along 2.2s ease-in-out infinite;
+	#tour .first .dot {
+		animation: beat-dot-first 2.4s linear infinite;
+	}
+	#tour .first .burst {
+		animation: beat-burst-first 2.4s linear infinite;
+	}
+	#tour .second .ring {
+		animation: beat-ring-second 2.4s linear infinite;
+	}
+	#tour .second .dot {
+		animation: beat-dot-second 2.4s linear infinite;
+	}
+	#tour .second .burst {
+		animation: beat-burst-second 2.4s linear infinite;
 	}
 	#tour [data-gesture='zoom'] .hand {
-		animation: tap-twice 2.2s ease-in-out infinite;
+		animation: beat-tap 2.4s linear infinite;
 	}
-	#tour [data-gesture='zoom'] circle {
-		animation: ring-twice 2.2s ease-in-out infinite;
+	#tour [data-gesture='zoom'] .done {
+		animation: none;
 	}
-	/* Down on the glass, along it, and up again */
-	@keyframes swipe-across {
-		0%,
-		15% {
-			transform: translateX(46px);
+	#tour [data-gesture='zoom'] .second .ring {
+		animation: beat-ring-quick 2.4s linear infinite;
+	}
+	#tour [data-gesture='zoom'] .second .dot {
+		animation: beat-dot-quick 2.4s linear infinite;
+	}
+	#tour [data-gesture='zoom'] .second .burst {
+		animation: beat-burst-quick 2.4s linear infinite;
+	}
+	/* The visitor did it: both dots are hit at once. */
+	#tour.did .beat .burst {
+		animation: hit 0.45s ease-out both;
+	}
+	@keyframes hit {
+		from {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+			transform: scale(2.6);
+		}
+	}
+	@keyframes beat-slide {
+		0% {
+			opacity: 0;
+			transform: translate(var(--from)) translate(10px, 22px);
+		}
+		10% {
+			opacity: 1;
+		}
+		25%,
+		29% {
+			opacity: 1;
+			transform: translate(var(--from));
+			animation-timing-function: ease-in-out;
 		}
 		75%,
-		100% {
-			transform: translateX(-46px);
+		85% {
+			opacity: 1;
+			transform: translate(var(--to));
 		}
-	}
-	@keyframes swipe-up {
-		0%,
-		15% {
-			transform: translateY(20px);
-		}
-		75%,
-		100% {
-			transform: translateY(-46px);
-		}
-	}
-	@keyframes pull-along {
-		0%,
-		15% {
-			transform: translate(36px, 10px);
-		}
-		75%,
-		100% {
-			transform: translate(-36px, -26px);
-		}
-	}
-	@keyframes press {
-		0%,
+		96%,
 		100% {
 			opacity: 0;
-			transform: scale(1.7);
+			transform: translate(var(--to)) translate(10px, 22px);
 		}
-		15%,
-		75% {
+	}
+	@keyframes beat-fill {
+		0%,
+		29% {
 			opacity: 1;
+			stroke-dashoffset: 1;
+			animation-timing-function: ease-in-out;
+		}
+		75%,
+		85% {
+			opacity: 1;
+			stroke-dashoffset: 0;
+		}
+		96%,
+		100% {
+			opacity: 0;
+			stroke-dashoffset: 0;
+		}
+	}
+	@keyframes beat-tap {
+		0% {
+			opacity: 0;
+			transform: translate(var(--from)) translate(10px, 22px);
+		}
+		10%,
+		18% {
+			opacity: 1;
+			transform: translate(var(--from)) translate(5px, 12px);
+		}
+		25%,
+		28% {
+			transform: translate(var(--from));
+		}
+		36%,
+		39% {
+			transform: translate(var(--to)) translate(5px, 12px);
+		}
+		45%,
+		49% {
+			opacity: 1;
+			transform: translate(var(--to));
+		}
+		65%,
+		100% {
+			opacity: 0;
+			transform: translate(var(--to)) translate(10px, 22px);
+		}
+	}
+	@keyframes beat-ring-first {
+		0%,
+		2% {
+			opacity: 0;
+			transform: scale(2.8);
+		}
+		24% {
+			opacity: 0.95;
+			transform: none;
+		}
+		25%,
+		100% {
+			opacity: 0;
 			transform: none;
 		}
 	}
-	@keyframes tap-twice {
+	@keyframes beat-dot-first {
 		0%,
-		20%,
-		36%,
+		24% {
+			transform: none;
+		}
+		27% {
+			transform: scale(1.22);
+		}
+		34%,
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes beat-burst-first {
+		0%,
+		24% {
+			opacity: 0;
+			transform: none;
+		}
+		25% {
+			opacity: 1;
+			transform: none;
+			animation-timing-function: ease-out;
+		}
+		40%,
+		100% {
+			opacity: 0;
+			transform: scale(2.2);
+		}
+	}
+	@keyframes beat-ring-second {
+		0%,
+		38% {
+			opacity: 0;
+			transform: scale(2.8);
+		}
+		74% {
+			opacity: 0.95;
+			transform: none;
+		}
+		75%,
+		100% {
+			opacity: 0;
+			transform: none;
+		}
+	}
+	@keyframes beat-dot-second {
+		0%,
+		74% {
+			transform: none;
+		}
+		77% {
+			transform: scale(1.22);
+		}
+		84%,
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes beat-burst-second {
+		0%,
+		74% {
+			opacity: 0;
+			transform: none;
+		}
+		75% {
+			opacity: 1;
+			transform: none;
+			animation-timing-function: ease-out;
+		}
+		90%,
+		100% {
+			opacity: 0;
+			transform: scale(2.2);
+		}
+	}
+	@keyframes beat-ring-quick {
+		0%,
+		22% {
+			opacity: 0;
+			transform: scale(2.8);
+		}
+		44% {
+			opacity: 0.95;
+			transform: none;
+		}
+		45%,
+		100% {
+			opacity: 0;
+			transform: none;
+		}
+	}
+	@keyframes beat-dot-quick {
+		0%,
+		44% {
+			transform: none;
+		}
+		47% {
+			transform: scale(1.22);
+		}
 		54%,
 		100% {
 			transform: none;
 		}
-		28%,
-		44% {
-			transform: translateY(6px) scale(0.9);
-		}
 	}
-	@keyframes ring-twice {
+	@keyframes beat-burst-quick {
 		0%,
-		24%,
-		37%,
-		62%,
-		100% {
-			opacity: 0;
-			transform: scale(2);
-		}
-		28%,
 		44% {
+			opacity: 0;
+			transform: none;
+		}
+		45% {
 			opacity: 1;
 			transform: none;
+			animation-timing-function: ease-out;
+		}
+		60%,
+		100% {
+			opacity: 0;
+			transform: scale(2.2);
 		}
 	}
 }
