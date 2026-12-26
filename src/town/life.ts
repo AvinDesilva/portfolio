@@ -6,11 +6,13 @@ import type { Item, Lying } from './items';
 import { seeded } from './kit';
 import { floorAt } from './map';
 import { PACE, SIZE, type Monkey, type Stance } from './monkey';
-import { leap, Trails, type Need, type Spot, type Trail } from './spots';
+import { leap, Trails, type Climb, type Need, type Spot, type Trail } from './spots';
 import { Gift, Talk, type Meeting } from './talk';
 
 /** Where someone is on the ground, and which way it faces. */
 export interface Place {
+	/** How high it is, for whoever isn't on the ground. */
+	y?: number;
 	x: number;
 	z: number;
 	facing: number;
@@ -80,6 +82,13 @@ const WIDE = 1.25;
 /** How a tail is carried on the way: up and close behind, so it brushes along nothing. */
 const CARRY: [up: number, low: number, high: number] = [0.6, -0.12, 0.12];
 const TAIL = { long: 1.15, room: 0.62 };
+/** From which difference in height on one is above another's head, or at least above its body and needs less room. */
+const OVER = { head: 1.7, body: 0.55, apart: 0.72 };
+/** From this height on, a place counts as off the ground. */
+const HIGH = 0.7;
+/** How fast it climbs a ladder, and how many seconds it takes to get from there onto what it leads to. */
+const CLIMB = 0.75;
+const ONTO = 1.1;
 
 /** How the hand turns that holds a tool while its owner talks. */
 const TIPPED = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.9);
@@ -91,7 +100,9 @@ const length = (way: Vector3[]) =>
 export function touch(a: Place, b: Place, tails = false, apart = APART) {
 	const [dx, dz] = [b.x - a.x, b.z - a.z];
 	const far = Math.hypot(dx, dz);
-	if (far < apart) return true;
+	const over = Math.abs((a.y ?? 0) - (b.y ?? 0));
+	if (over > OVER.head) return false;
+	if (far < (over > OVER.body ? Math.min(apart, OVER.apart) : apart)) return true;
 	if (!tails || far > TAIL.long + TAIL.room) return false;
 	/** Whether something this far away is over the tail of someone who faces this way. */
 	const behind = (x: number, z: number, facing: number) => {
@@ -109,18 +120,27 @@ interface Path {
 	far: number[];
 }
 
-/** One piece of a trip: a walk without sharp corners, or a turn on the spot. */
+/** One piece of a trip: a walk without sharp corners, a turn on the spot, or a ladder. */
 interface Leg {
 	from: number;
 	long: number;
-	/** The way walked. Without it this is a turn. */
+	/** The way walked. Without it this is a turn, or a ladder. */
 	path?: Path;
+	/** The ladder, and whether the way is up. */
+	climb?: Rungs;
 	at: Place;
 	turn: number;
 	/** What the feet have done before this. */
 	phase: number;
 	/** How far the feet get in this, as `stride` counts it. */
 	steps: number;
+}
+
+/** A ladder on the way: where its foot is, and whether the way is up. */
+interface Rungs extends Climb {
+	foot: { x: number; z: number };
+	low: number;
+	up: boolean;
 }
 
 /** The whole way from one place to another, known in advance to the second. */
@@ -136,7 +156,10 @@ class Trip {
 		readonly origin: Place,
 		readonly goal: Place,
 		points: { x: number; z: number }[],
-		private size: number
+		private size: number,
+		/** The ladders that lead down from its place and up to the other one, and how high the ground is. */
+		{ down, up }: { down?: Climb; up?: Climb } = {},
+		ground: (x: number, z: number) => number = floorAt
 	) {
 		this.walks = start + HOP;
 		let clock = this.walks;
@@ -148,18 +171,44 @@ class Trip {
 		const spin = (a: number, b: number, jumps: boolean) =>
 			jumps ? Math.max(-SPIN, Math.min(SPIN, wrap(b - a))) : 0;
 		let { facing } = origin;
-		if (way.length > 1) facing += spin(facing, heading(0), leap(origin, way[0]) > 0);
+		/** How high it is, off the ground. */
+		let y: number | undefined;
+		const ladder = (climb: Climb, up: boolean) => {
+			const foot = way[up ? way.length - 1 : 0];
+			const low = ground(foot.x, foot.z);
+			const [x, top, z] = climb.onto ?? climb.top;
+			if (!up) {
+				y = top;
+				facing += climb.onto ? 0 : spin(facing, climb.facing, true);
+				turnTo({ x, z }, climb.facing);
+			} else turnTo(foot, climb.facing);
+			const long = ladderTime(climb, low);
+			const at = up ? { x: foot.x, z: foot.z, facing } : { x, z, facing, y: top };
+			this.legs.push({
+				from: clock,
+				long,
+				climb: { ...climb, foot, low, up },
+				at,
+				turn: 0,
+				phase: 0,
+				steps: 0
+			});
+			clock += long;
+			y = up ? top : undefined;
+		};
+		if (!down && way.length > 1) facing += spin(facing, heading(0), leap(origin, way[0]) > 0);
 		let phase = 0;
 		const turnTo = (at: { x: number; z: number }, to: number) => {
 			const turn = wrap(to - facing);
 			if (Math.abs(turn) > 0.01) {
 				const { long, steps } = turning(turn);
-				this.legs.push({ from: clock, long, at: { ...at, facing }, turn, phase, steps });
+				this.legs.push({ from: clock, long, at: { ...at, facing, y }, turn, phase, steps });
 				clock += long;
 				phase += steps;
 			}
 			facing = to;
 		};
+		if (down) ladder(down, false);
 		for (let i = 0; i < way.length - 1;) {
 			// As far as it goes without a sharp corner
 			let last = i + 1;
@@ -170,13 +219,22 @@ class Trip {
 			const whole = path.far[path.far.length - 1];
 			const steps = whole / this.pace;
 			const long = lasts(whole, SPEED);
-			this.legs.push({ from: clock, long, path, at: { ...way[i], facing }, turn: 0, phase, steps });
+			this.legs.push({
+				from: clock,
+				long,
+				path,
+				at: { x: way[i].x, z: way[i].z, facing },
+				turn: 0,
+				phase,
+				steps
+			});
 			clock += long;
 			phase += steps;
 			facing = heading(last - 1);
 			i = last;
 		}
-		const end = way[way.length - 1];
+		if (up) ladder(up, true);
+		const end = up ? { x: (up.onto ?? up.top)[0], z: (up.onto ?? up.top)[2] } : way[way.length - 1];
 		turnTo(end, goal.facing - spin(facing, goal.facing, leap(end, goal) > 0));
 		this.end = Math.ceil(clock / BEAT) * BEAT;
 	}
@@ -213,14 +271,17 @@ class Trip {
 	}
 
 	/** Where it is at time `t`, with what its feet do then and how much they do it, from 0 to 1. */
-	at(t: number, to: Place & { phase?: number; effort?: number }) {
+	at(t: number, to: Place & Moving) {
 		to.phase = to.effort = 0;
+		to.ladder = undefined;
 		const { legs } = this;
 		if (!legs.length) return Object.assign(to, this.origin);
 		let leg = legs[0];
 		for (const one of legs) if (one.from <= t) leg = one;
-		const { path, long, at, turn } = leg;
+		const { path, long, at, turn, climb } = leg;
+		to.y = at.y;
 		const time = Math.min(long, Math.max(0, t - leg.from));
+		if (climb) return onLadder(climb, climb.up ? time : long - time, long, to);
 		if (!path) {
 			const k = smooth(time / long);
 			to.x = at.x;
@@ -242,6 +303,41 @@ class Trip {
 		to.effort = effort;
 		return to;
 	}
+}
+
+/** What someone on the way does with its feet, how much, and on which ladder. */
+interface Moving {
+	phase?: number;
+	effort?: number;
+	/** `climbed` is how far up the feet are, and `pull` how far it has got from there over the edge. */
+	ladder?: Climb & { climbed: number; pull: number };
+}
+
+/** How many seconds a ladder takes from the ground on. */
+const ladderTime = ({ top, onto }: Climb, low: number) =>
+	lasts(top[1] - low, CLIMB) + (onto ? ONTO : 0);
+
+/** Where someone is on a ladder, `time` seconds after it left the ground. */
+function onLadder(climb: Rungs, time: number, long: number, to: Place & Moving) {
+	const { top, onto, low, facing, foot } = climb;
+	const steps = long - (onto ? ONTO : 0);
+	const { gone } = walked(Math.min(steps, time), top[1] - low, CLIMB);
+	const k = gone / (top[1] - low);
+	to.x = foot.x + (top[0] - foot.x) * k;
+	to.z = foot.z + (top[2] - foot.z) * k;
+	to.y = low + gone;
+	to.facing = facing;
+	const pull = Math.max(0, (time - steps) / ONTO);
+	if (onto && pull) {
+		// Up first, and then forward over the edge
+		const [high, ahead] = [smooth(pull / 0.65), smooth((pull - 0.3) / 0.7)];
+		to.x += (onto[0] - top[0]) * ahead;
+		to.y += (onto[1] - top[1]) * high + Math.sin(ahead * Math.PI) * 0.12;
+		to.z += (onto[2] - top[2]) * ahead;
+	}
+	to.effort = Math.min(1, time / 0.35);
+	to.ladder = { ...climb, climbed: gone, pull };
+	return to;
 }
 
 /** The point on a way after this distance. */
@@ -308,7 +404,7 @@ class Resident {
 	/** How far it turns its body and its head to look at something, and how much that counts, all three eased. */
 	private gaze = { body: 0, head: 0, much: 0, low: 0, t: 0, steps: 0 };
 	readonly still: Stance;
-	private now: Place & { phase?: number; effort?: number } = { x: 0, z: 0, facing: 0 };
+	private now: Place & Moving = { x: 0, z: 0, facing: 0 };
 
 	constructor(
 		readonly who: Monkey,
@@ -323,7 +419,7 @@ class Resident {
 	/** Where it will be at `t`, as far as is decided. */
 	where(t: number, to: Place) {
 		const { trip } = this;
-		if (!trip) return Object.assign(to, this.stays);
+		if (!trip) return Object.assign(to, { y: undefined }, this.stays);
 		if (t < trip.walks)
 			return between(trip.origin, trip.legs[0]?.at ?? trip.origin, (t - trip.start) / HOP, to);
 		if (t < trip.end) return trip.at(t, to);
@@ -351,19 +447,20 @@ class Resident {
 		const { who, trip, now, still } = this;
 		if (trip && t >= trip.start) {
 			who.stand();
-			who.head.rotation.y = this.ahead(t);
 			if (t < trip.walks) {
 				const k = Math.max(0, (t - trip.start) / HOP);
-				const land = trip.legs[0]?.at ?? trip.origin;
-				who.place(land.x, this.floor(land.x, land.z), land.z, land.facing);
+				this.pause(trip, trip.walks);
+				if (!now.ladder) who.head.rotation.y = this.ahead(t);
 				if (this.from) {
+					const jump = leap(this.from.at, who.root.position);
 					who.ease(this.from, smooth(k));
-					who.root.position.y += leap(this.from.at, land) * 4 * k * (1 - k);
+					who.root.position.y += jump * 4 * k * (1 - k);
 				}
 				return;
 			}
 			this.from = null;
 			trip.at(t, now);
+			if (now.ladder) return this.climb(now.ladder);
 			who.stride(now.phase!);
 			who.curl(...CARRY);
 			who.swing(0, now.phase!);
@@ -371,7 +468,7 @@ class Resident {
 			who.head.rotation.x = -0.06;
 			who.ease(still, now.effort!);
 			who.head.rotation.y = this.ahead(t);
-			who.place(now.x, this.floor(now.x, now.z), now.z, now.facing);
+			who.place(now.x, now.y ?? this.floor(now.x, now.z), now.z, now.facing);
 			return;
 		}
 		if (!this.wants) return;
@@ -391,6 +488,48 @@ class Resident {
 		who.look(wave * 0.6, 0, this.refused ? -0.8 : 0.6);
 		// A sigh
 		if (this.refused) who.head.rotation.x = 0.22 * smooth((since - ANSWER - 0.5) * 2);
+	}
+
+	/** Poses it as it is at time `t` of a trip: standing, or on a ladder. */
+	pause(trip: Trip, t: number) {
+		const { who, now } = this;
+		trip.at(t, now);
+		if (now.ladder && !now.ladder.onto) return this.climb(now.ladder);
+		who.stand().place(now.x, now.y ?? this.floor(now.x, now.z), now.z, now.facing);
+	}
+
+	/** Goes up or down a ladder, and pulls itself up over the edge at its end. */
+	private climb({ climbed, gap, rung, pull, onto }: NonNullable<Moving['ladder']>) {
+		const { who, now, still } = this;
+		const { x, z, facing } = now;
+		who.climb(climbed, gap, rung);
+		who.curl(...CARRY);
+		who.place(x, now.y!, z, facing);
+		if (pull && onto) {
+			const on = who.stance();
+			who
+				.stand()
+				.curl(...CARRY)
+				.place(x, now.y!, z, facing);
+			who.ease(on, smooth((pull - 0.35) / 0.65));
+			// The hands press down on the edge while the legs come up
+			who.keep();
+			who.body.updateWorldMatrix(true, false);
+			const deep = Math.hypot(onto[0] - x, onto[2] - z) - 0.3;
+			for (const s of [0, 1] as const) {
+				const side = s ? 0.24 : -0.24;
+				hand.set(
+					x + Math.cos(facing) * side + Math.sin(facing) * deep,
+					onto[1] + 0.12,
+					z - Math.sin(facing) * side + Math.cos(facing) * deep
+				);
+				const p = who.body.worldToLocal(who.troop.node.localToWorld(hand));
+				who.grab(s, p.x, p.y, p.z);
+			}
+			who.mix(smooth(pull / 0.2) * (1 - smooth((pull - 0.45) / 0.35)));
+		}
+		who.ease(still, now.effort!);
+		who.place(x, now.y!, z, facing);
 	}
 
 	private floor(x: number, z: number) {
@@ -622,6 +761,8 @@ function between(a: Place, b: Place, k: number, to: Place) {
 	to.x = x + (b.x - x) * s;
 	to.z = z + (b.z - z) * s;
 	to.facing = facing + wrap(b.facing - facing) * s;
+	to.y =
+		a.y === undefined && b.y === undefined ? undefined : (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * s;
 	return to;
 }
 
@@ -833,8 +974,7 @@ export class Life {
 		const { spot } = one;
 		if (!spot) return;
 		// Poses it as it stands now, which it takes its seat from
-		const { x, z, facing } = trip.at(trip.end, { x: 0, z: 0, facing: 0 });
-		one.who.stand().place(x, this.floor(x, z), z, facing);
+		one.pause(trip, trip.end);
 		spot.take(one.who, HOP, t);
 		one.past = [spot, ...one.past].slice(0, 3);
 		one.settled = t;
@@ -1161,7 +1301,8 @@ export class Life {
 		if (!way) return null;
 		const here: Place = { x: 0, z: 0, facing: 0 };
 		const there: Place = { x: 0, z: 0, facing: 0 };
-		const trip = new Trip(t, origin, goal, way, one.who.size);
+		const ladders = { down: one.spot?.job.climb, up: spot?.job.climb };
+		const trip = new Trip(t, origin, goal, way, one.who.size, ladders, this.floor);
 		const before = one.trip;
 		one.trip = trip;
 		const done = others.reduce(
@@ -1234,7 +1375,7 @@ export class Life {
 			for (const o of all) {
 				if (o === me) continue;
 				const far = Math.hypot(o.x - me.x, o.z - me.z);
-				if (far > 2.4) continue;
+				if (far > 2.4 || Math.abs((o.y ?? 0) - (me.y ?? 0)) > OVER.head) continue;
 				const right = (o.x - me.x) * Math.cos(me.facing) - (o.z - me.z) * Math.sin(me.facing);
 				const front = (o.x - me.x) * Math.sin(me.facing) + (o.z - me.z) * Math.cos(me.facing);
 				if (front < 0.1 && far < near) [near, side] = [far, right];
@@ -1265,10 +1406,11 @@ function tip({ x, z, facing }: Place, side: 0 | 1) {
 function sees({ spot, stays }: Resident, { stays: to }: Resident) {
 	const [x, z] = [to.x - stays.x, to.z - stays.z];
 	const turn = Math.abs(wrap(Math.atan2(x, z) - stays.facing));
-	return Math.hypot(x, z) < 2.5 && turn - (spot?.job.swivel ?? 0) < 1.35;
+	return stays.y === to.y && Math.hypot(x, z) < 2.5 && turn - (spot?.job.swivel ?? 0) < 1.35;
 }
 
 /** Where a monkey is while it works at a spot. */
 export function placeOf({ job }: Spot): Place {
-	return { x: job.at[0], z: job.at[2], facing: job.facing };
+	const [x, y, z] = job.at;
+	return { x, y: y > HIGH ? y : undefined, z, facing: job.facing };
 }

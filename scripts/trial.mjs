@@ -22,6 +22,8 @@ const BORED = 420;
 const TALK = { apart: 2.6, hand: 9, quiet: 420 };
 /** Furthest apart that two hands may be while something changes hands. */
 const GIVE = 0.4;
+/** From which difference in height on one is above another's head, or at least above its body. */
+const OVER = { head: 1.7, body: 0.55 };
 /** Closest that the middle of a tail may get to anything solid, and to the middle of its own head. */
 const TAIL = { gap: 0.055, head: 0.42 };
 
@@ -344,15 +346,23 @@ try {
 				}
 				if (!one.trip) bored = Math.max(bored, t - one.until);
 				for (let j = 0; j < i; j++) {
-					const far = Math.hypot(places[i].x - places[j].x, places[i].z - places[j].z);
-					closest = Math.min(closest, far);
-					check(far > 0.9, `${island.name}: ${names[j]} walks into ${names[i]} at ${t.toFixed(1)}`);
+					const [a, b] = [places[i], places[j]];
+					const over = Math.abs((a.y ?? 0) - (b.y ?? 0));
+					if (over > OVER.head) continue;
+					const far = Math.hypot(a.x - b.x, a.z - b.z);
+					if (over < OVER.body) closest = Math.min(closest, far);
+					check(
+						far > (over < OVER.body ? 0.9 : 0.7),
+						`${island.name}: ${names[j]} walks into ${names[i]} at ${t.toFixed(1)}`
+					);
 				}
 			});
 			for (const { x, z } of walk.foresee(t))
 				places.forEach((p, i) =>
 					check(
-						Math.hypot(p.x + island.at.x - x, p.z + island.at.z - z) > 1.1,
+						p.y > OVER.head ||
+							Math.hypot(p.x + island.at.x - x, p.z + island.at.z - z) >
+								(p.y > OVER.body ? 0.7 : 1.1),
 						`${island.name}: ${names[i]} is in the way of a walker at ${t.toFixed(1)}`
 					)
 				);

@@ -636,8 +636,6 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	});
 	const sleeper = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.gold });
 	const climber = new Monkey(crew, { fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
-	climber.place(-0.9, y + 0.7, -2.6, Math.PI);
-	climber.hang('box', climber.hands[1], ink.orange, [0.08, 0.3, 0.22], [0, -0.08, 0]);
 	const typist = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578' });
 	const small = new Monkey(crew, { fur: '#a2673a', top: ink.red });
 	small.size = 0.85;
@@ -919,6 +917,29 @@ function furnish(room: Room, crew: Troop, life: Life) {
 			who.look(0, 0, up * 0.7);
 		}
 	});
+	const found = new Tool(crew, 'hand', [-1.35, y + 1.97, -3.22], [0, Math.PI, 0]);
+	crew.hang('box', found.node, ink.orange, [0.08, 0.32, 0.22], [0, 0, 0.2]);
+	const ladderSpot = new Spot(crew, {
+		name: 'up on the ladder',
+		at: [-0.9, y + 0.7, -2.6],
+		facing: Math.PI,
+		door: 'ladder',
+		climb: { facing: Math.PI, gap: 0.37, rung: 0.32, top: [-0.9, y + 0.7, -2.6] },
+		next: ['studying', 'armchair'],
+		fills: 'learn',
+		tool: found,
+		settle: (who) => void who.aloft(),
+		act(who, t) {
+			// Puts a book in and takes it out again, one foot on the next rung
+			const out = spell(t, 7, 3.5, 0.9);
+			who.grab(1, 0.37, 0.66 + out * 0.03, 0.49 - out * 0.2);
+			who.level(1);
+			who.grab(0, -0.17, 0.07, 0.24);
+			who.hips[1].rotation.x = -0.7;
+			who.knees[1].rotation.x = 0.9;
+			who.head.rotation.set(-0.25, 0.15 + out * 0.15, 0);
+		}
+	});
 	life
 		.add(reader, armchairSpot, [globeSpot, shelfSpot])
 		.add(student, deskSpot, [searchSpot, pagesSpot])
@@ -927,9 +948,8 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		.add(typist, typewriterSpot, [pagesSpot, deskSpot])
 		.add(small, listeningSpot, [globeSpot, pagesSpot])
 		.add(teller, storySpot, [armchairSpot, typewriterSpot])
-		.add(thinker, shelfSpot, [studySpot, globeSpot]);
-	// The one on the ladder is higher up, so there is a bit more room behind it.
-	life.fixtures.push({ x: -0.9, z: -2.6, facing: Math.PI, apart: 0.72 });
+		.add(thinker, shelfSpot, [studySpot, globeSpot])
+		.add(climber, ladderSpot, [searchSpot, shelfSpot]);
 
 	return (t: number, lit: number) => {
 		const dt = Math.min(0.1, Math.max(0, t - spin.then));
@@ -937,12 +957,6 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		spin.speed *= Math.exp(-dt * 0.8);
 		globe.rotation.y += spin.speed * dt;
 		globe.scale.setScalar(Math.max(0.0001, lit));
-		const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
-		climber.work(1, -1.75 - stretch * 0.6, -0.35);
-		climber.work(0, -1.5, -0.5);
-		climber.hips[1].rotation.x = -0.7;
-		climber.knees[1].rotation.x = 0.9;
-		climber.head.rotation.x = -0.25;
 		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.055, 0.5, Math.PI + Math.sin(t * 0.9) * 0.044);
 	};
 }
@@ -1109,6 +1123,7 @@ const trail: Trail = {
 		globe: [3.75, 0.35],
 		shelf: [1.35, -2.7],
 		search: [-3.35, -2.7],
+		ladder: [-0.9, -2.34],
 		sorting: [0.95, 3.05],
 		watering: [-2.5, 6.4],
 		pier: [-1.3, -7.8],
@@ -1154,6 +1169,8 @@ const trail: Trail = {
 		['eastRoom', 'byListening', 'listening'],
 		['west', 'byWriting', 'northWest', 'bySearch', 'writing', 'byShelf', 'shelf'],
 		['northWest', 'byShelf', 'tableNorth'],
+		['bySearch', 'ladder', 'byShelf'],
+		['writing', 'ladder', 'northWest'],
 		['nap', 'byTypewriter', 'pages', 'bySorting', 'listening'],
 		['nap', 'bySorting', 'studying'],
 		['sorting', 'byTypewriter', 'west']

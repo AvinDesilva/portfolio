@@ -1,6 +1,7 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { ARM, Creature, type Part, type Size, type Troop, TUFT } from './crowd';
 import { BUTTON } from './clothes';
+import { smooth } from './ease';
 import { MOUTH, onFace, SKULL } from './face';
 import { openBook } from './props';
 
@@ -60,6 +61,10 @@ export const PACE = (4 * STEP * SIZE) / (Math.PI * 2);
 /** The length of arm that `work` is measured in. */
 const WORK = 0.35;
 const DOWN = new Vector3(0, -1, 0);
+/** How low the body is on a ladder, and how far it leans away from it. */
+const LOW = 0.2;
+const LEAN_BACK = -0.28;
+const ACROSS = new Vector3(1, 0, 0);
 // Used again for every grip
 const aim = new Vector3();
 const pole = new Vector3();
@@ -411,6 +416,7 @@ export class Monkey extends Creature {
 		this.body.position.set(0, HIPS, 0);
 		this.clothes.scale.setScalar(1);
 		this.tail.rotation.x = 0;
+		this.shade.scale.setScalar(1);
 		this.range = ASIDE;
 		this.rest();
 		return this.look();
@@ -517,6 +523,40 @@ export class Monkey extends Creature {
 			this.ankles[s].rotation.x = -lean - bend;
 		}
 		this.body.rotation.z = Math.sin(phase) * 0.022;
+	}
+
+	/**
+	 * One moment on a ladder, with the feet `up` above the ground. The ladder is `gap` in front, and its rungs are
+	 * `rung` apart. Each hand and each foot holds on to one until the next one is close.
+	 */
+	climb(up: number, gap: number, rung: number) {
+		this.aloft();
+		const { body, head, size } = this;
+		body.position.y = LOW;
+		body.rotation.x = LEAN_BACK;
+		head.rotation.x = -0.12 - LEAN_BACK;
+		const step = rung / size;
+		for (const s of [0, 1] as const) {
+			/** How far a hand or foot is above the middle of what it does, in rungs. */
+			const above = (turn: number) => {
+				const u = up / rung + turn;
+				const n = Math.floor(u);
+				return n + smooth((u - n - 0.55) / 0.45) - up / rung;
+			};
+			const side = s ? 1 : -1;
+			point.set(side * 0.14, 0.72 + above(s * 0.5) * step, gap / size - 0.09);
+			point.y -= LOW;
+			point.applyAxisAngle(ACROSS, -LEAN_BACK);
+			this.grab(s, point.x, point.y, point.z, [side, -0.6, -0.4]);
+			// The other foot goes along with the hand
+			const down = LOW - 0.08 - above(0.5 - s * 0.5) * step * 0.8;
+			const ahead = gap / size - 0.2;
+			const lean = Math.atan2(-ahead, down);
+			const bend = Math.acos(Math.min(1, Math.hypot(ahead, down) / LEG));
+			this.hips[s].rotation.set(lean - bend - LEAN_BACK, 0, 0);
+			this.knees[s].rotation.x = bend * 2;
+			this.ankles[s].rotation.x = -lean - bend;
+		}
 	}
 
 	/** Swings an arm along with the opposite leg. The elbow bends back, to keep the long arm off the ground. */
