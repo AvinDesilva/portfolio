@@ -820,7 +820,7 @@ section h2 + p {
 }
 #tour button {
 	min-height: 44px;
-	margin-right: 85px;
+	margin-right: 110px;
 	padding: 8px 16px;
 	border: 0;
 	background: none;
@@ -831,19 +831,50 @@ section h2 + p {
 	cursor: pointer;
 	pointer-events: auto;
 }
-/* For the last gesture the hand button stands out of the dark. */
+/* The last gesture comes in two parts: press the hand button, which stands out of the dark, then drag. */
 .live.risen.touring:not(.inside):has(#tour li[data-gesture='move'].now) #grab {
 	z-index: 3;
 	outline: 3px solid var(--orange);
 	outline-offset: 3px;
-	animation: beckon 1.2s ease-out infinite;
 }
-@keyframes beckon {
-	from {
-		box-shadow: 0 0 0 0 var(--orange);
+#tour .point {
+	position: fixed;
+	right: 74px;
+	bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 58px);
+	width: 32px;
+	fill: none;
+	stroke: var(--orange);
+	stroke-width: 5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.live:has(#steer.open) #tour .point {
+	right: 144px;
+}
+/* Until the button is on there is only the arrow to it, and after that only the drag. */
+.live:has(#grab[aria-pressed='false']) #tour li[data-gesture='move'] :is(.beat, .then),
+.live:has(#grab[aria-pressed='true']) #tour li[data-gesture='move'] :is(.point, .first) {
+	display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.live.risen.touring:has(#tour li[data-gesture='move'].now) #grab[aria-pressed='false'] {
+		animation: beckon 1.2s ease-out infinite;
 	}
-	to {
-		box-shadow: 0 0 0 18px transparent;
+	#tour .point {
+		animation: nod 0.6s ease-in-out infinite alternate;
+	}
+	@keyframes beckon {
+		from {
+			box-shadow: 0 0 0 0 var(--orange);
+		}
+		to {
+			box-shadow: 0 0 0 18px transparent;
+		}
+	}
+	@keyframes nod {
+		to {
+			translate: 0 -9px;
+		}
 	}
 }
 #tour:has(li:last-child.now) button {
