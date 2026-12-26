@@ -9,9 +9,16 @@ import type { Mime } from './talk';
 /** How far arms go out over a rim in a second, as a part of the whole way. */
 const OUT = 1.4;
 
-/** How high to jump from one place to another: not at all if they are the same. */
-export const leap = (a: { x: number; z: number }, b: { x: number; z: number }) =>
-	Math.hypot(a.x - b.x, a.z - b.z) > 0.15 ? 0.34 : 0;
+interface Spatial {
+	x: number;
+	y?: number;
+	z: number;
+}
+/** How high to jump from one place to another: not at all if they are the same, and more if one is up on something. */
+export const leap = (a: Spatial, b: Spatial) =>
+	Math.hypot(a.x - b.x, a.z - b.z) > 0.15
+		? 0.34 + Math.max(0, Math.abs((a.y ?? 0) - (b.y ?? 0)) - 0.4) * 0.6
+		: 0;
 
 /** What a monkey can feel like. */
 export type Need = 'rest' | 'learn' | 'make' | 'play';
@@ -86,6 +93,20 @@ export function bookTool(troop: Troop, cover: string, x: number, y: number, z: n
 	return tool;
 }
 
+/** A ladder. Whoever climbs it stands on the ground at the door of a spot first. */
+export interface Climb {
+	/** Which way someone on it faces, and how far away from it the feet are at its upper end. */
+	facing: number;
+	gap: number;
+	/** How far apart its rungs are, and how much further away it gets with each step up, if it leans. */
+	rung: number;
+	lean?: number;
+	/** Where the feet are at its upper end. */
+	top: Size;
+	/** Where to step from there, if that isn't the place itself. */
+	onto?: Size;
+}
+
 /** What there is to do at one place, for any monkey. */
 export interface Job {
 	name: string;
@@ -94,6 +115,8 @@ export interface Job {
 	facing: number;
 	/** The point of the island's trail from which it is entered: the place itself, or where to jump onto the seat from. */
 	door: string;
+	/** The ladder that leads up here from its door. Left out, it is close enough to the ground for a jump. */
+	climb?: Climb;
 	/** The point to ask for this place from, close by and in view of whoever is there. Left out, nobody asks for it. */
 	ask?: string;
 	/** How far the whole body can turn there to look at someone. Left out, only the head turns. */

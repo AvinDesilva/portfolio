@@ -118,10 +118,6 @@ function landscape(b: Batch, glow: Batch) {
 	});
 }
 
-/** How wide the mouth is while eating: open for the bite, from 0 to 1, and chewing after it. */
-const chew = (bite: number, t: number) =>
-	bite > 0.7 ? (bite - 0.7) / 0.3 : Math.max(0, Math.sin(t * 9)) * 0.25;
-
 /** Ears a little back, for work that takes care. */
 const careful = (who: Monkey) => void who.look(0, 0, -0.35);
 
@@ -430,9 +426,10 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	const [px, pz] = [HALF_W + 0.35, HALF_D + 0.35];
 	lampPost(b, glow, px, pz, Math.PI * 1.25);
 	lampPost(b, glow, -px, pz, 2.36, 3.3);
-	lampPost(b, glow, px, -pz, -0.79, 3.3);
+	// This one leaves room for whoever climbs the ladder to the tree's deck
+	lampPost(b, glow, px - 0.95, -pz, -0.79, 3.3);
 	b.cyl(0.05, 0.08, 3.4, ink.bamboo, -px, 0, -pz, 7);
-	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.55, 17);
+	garland(b, glow, [-px, 3.35, -pz], [px - 0.95, 3.25, -pz], 0.5, 15);
 	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.5, 15);
 	// The forge and its chimney
 	b.box(1.1, 0.8, 0.9, ink.stoneDark, -2.9, 0, -6.1);
@@ -459,8 +456,6 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	const fetcher = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.paper });
 	const framer = new Monkey(crew, { fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
 	const snacker = new Monkey(crew, { fur: '#9a6a3e' });
-	snacker.place(4.42, y + 1.03, 1.25, 0.5).sit(0.2);
-	snacker.snack();
 
 	const battleSpot = new Spot(crew, {
 		name: 'battle table',
@@ -776,6 +771,28 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		}
 	});
 
+	const crates = new Spot(crew, {
+		name: 'sitting on the crates',
+		at: [4.42, y + 1.03, 1.25],
+		facing: 0.1,
+		door: 'crates',
+		next: ['counting coins', 'sorting the toolbox'],
+		fills: 'rest',
+		settle(who) {
+			who.sit(0.2);
+		},
+		act(who, t) {
+			// Drums on the crate and swings a leg to it
+			for (const s of [0, 1] as const) {
+				const beat = Math.max(0, Math.sin(t * 5 + s * Math.PI)) * spell(t, 9, 5);
+				who.grab(s, s ? 0.34 : -0.34, 0.02 + beat * 0.14, 0.2);
+			}
+			who.knees[0].rotation.x = KNEES_OUT + Math.sin(t * 2.5) * 0.17;
+			who.head.rotation.set(-0.05, Math.sin(t * 0.45) * 0.4, Math.sin(t * 2.5) * 0.04);
+			who.look(0, 0, 0.4);
+		}
+	});
+
 	life
 		.add(player, battleSpot, [judgeSpot, coinSpot])
 		.add(judge, judgeSpot, [battleSpot, drawingSpot])
@@ -785,17 +802,12 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		.add(drafter, drawingSpot, [paintSpot, carvingSpot])
 		.add(hammerer, hammeringSpot, [boxSpot, drillSpot])
 		.add(fetcher, pegSpot, [boxSpot, hammeringSpot])
-		.add(framer, framingSpot, [hammeringSpot, planingSpot]);
+		.add(framer, framingSpot, [hammeringSpot, planingSpot])
+		.add(snacker, crates, [coinSpot, boxSpot]);
 
 	const smoke = [0, 1, 2, 3].map(() => crew.loose('ball', '#9fd0dc'));
 
 	return (t: number, lit: number) => {
-		const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
-		snacker.eat(bite);
-		snacker.look(chew(bite, t), 0, bite * 0.7);
-		snacker.reach(0, 0.3, -2.2);
-		snacker.knees[0].rotation.x = KNEES_OUT + Math.sin(t * 2) * 0.17;
-
 		const step = Math.min(0.1, Math.max(0, t - then));
 		then = t;
 		for (const { bar, x, high } of bars) {
@@ -923,9 +935,46 @@ function outdoors(crew: Troop, life: Life) {
 	life.add(outside, grassSpot, [logs, cartSpot]);
 	// On the deck in the big tree
 	const lookout = new Monkey(crew, { fur: '#4a3226' });
-	lookout.place(deck.x, deck.y, deck.z, 0.7).sit(0.1);
-	lookout.snack();
-	lookout.reach(0, 0.5, -2.5);
+	const glass = new Tool(crew, 'hand', [deck.x + 0.5, deck.y + 0.05, deck.z - 0.1], [0, 0.9, 0]);
+	for (const [color, r, long, z] of [
+		[ink.gold, 0.045, 0.24, 0.06],
+		[ink.woodDark, 0.06, 0.2, 0.24],
+		[ink.gold, 0.07, 0.04, 0.35]
+	] as const)
+		crew.hang('disc', glass.node, color, [r, long, r], [0, 0, z], [Math.PI / 2, 0, 0]);
+	const deckSpot = new Spot(crew, {
+		name: 'looking out from the tree',
+		at: [deck.x, deck.y, deck.z],
+		facing: 0.7,
+		door: 'treeLadder',
+		climb: {
+			facing: Math.PI,
+			gap: 0.42,
+			rung: 0.31,
+			top: [deck.x, deck.y - 0.8, deck.z + 0.67],
+			onto: [deck.x, deck.y, deck.z]
+		},
+		next: ['warming up at the forge', 'drawing desk'],
+		mime: 'big',
+		fills: 'play',
+		tail: [0.4, 0.9, 1.3],
+		tool: glass,
+		settle(who) {
+			who.sit(0.1).aloft();
+		},
+		act(who, t) {
+			// Looks through the spyglass, now here and now there, and lowers it to look with its own eyes
+			const up = spell(t, 11, 7.5);
+			who.root.rotation.y = 0.7 + Math.sin(t * 0.4) * 0.35;
+			who.grab(1, 0.12 + (1 - up) * 0.12, 0.62 - (1 - up) * 0.5, 0.49);
+			who.level(1);
+			who.grab(0, -0.3, -0.02, 0.24);
+			who.head.rotation.set(0.02, (1 - up) * Math.sin(t * 0.9) * 0.4, 0);
+			who.look(0, 0, 0.4 + (1 - up) * 0.4);
+			for (const s of [0, 1] as const) who.ankles[s].rotation.x = Math.sin(t * 2 + s * 3) * 0.14;
+		}
+	});
+	life.add(lookout, deckSpot, [cartSpot, logs]);
 	// Swinging on a vine from the tree's longest bough
 	const swing = new Object3D();
 	swing.position.copy(swingFrom);
@@ -947,11 +996,6 @@ function outdoors(crew: Troop, life: Life) {
 	swinger.look(0.9, 0, 0.7);
 
 	return (t: number) => {
-		const bite = Math.sin(t * 0.9) * 0.5 + 0.5;
-		lookout.eat(bite);
-		lookout.look(chew(bite, t), 0, 0.8);
-		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.4 * (1 - bite);
-		for (const s of [0, 1] as const) lookout.ankles[s].rotation.x = Math.sin(t * 2 + s * 3) * 0.14;
 		swing.rotation.set(Math.sin(t * 1.5) * 0.42, 0.7, 0, 'YXZ');
 		// The body trails a little behind the vine
 		swinger.dangle(1, VINE, -0.28 + Math.sin(t * 1.5 - 0.7) * 0.16, vine);
@@ -1010,6 +1054,8 @@ const trail: Trail = {
 		byCalculator: [3.75, -1],
 		byForge: [-1.5, -4.95],
 		forge: [-1.55, -6.15],
+		treeLadder: [5.2, -4.68],
+		crates: [3.6, 1.05],
 		// Where someone stands who asks for one
 		byBattle: [-3.3, -0.97],
 		byJudge: [-0.25, -2.15],
@@ -1031,10 +1077,11 @@ const trail: Trail = {
 		['middle', 'between', 'southRoom', 'southGate', 'south', 'grass'],
 		['southRoom', 'besideBucket', 'byCarving', 'carving'],
 		['eastRoom', 'besideBoards', 'toolbox'],
+		['eastRoom', 'crates', 'besideBoards'],
 		['east', 'bridgeOut'],
 		['bridgeBack', 'outSouthEast', 'south', 'logs', 'outSouthWest', 'outWest', 'west'],
 		['forge', 'byForge'],
-		['west', 'outNorthWest', 'byForge', 'north', 'outNorthEast', 'outEast', 'east'],
+		['west', 'outNorthWest', 'byForge', 'north', 'treeLadder', 'outNorthEast', 'outEast', 'east'],
 		['west', 'westGate'],
 		['south', 'cart', 'grass', 'byGrass', 'cart', 'byCart', 'byGrass', 'south'],
 		// Within the room
