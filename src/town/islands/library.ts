@@ -13,7 +13,7 @@ import {
 	stand,
 	tools
 } from '../furniture';
-import { ink, seeded, type Batch } from '../kit';
+import { ink, LIT, seeded, type Batch } from '../kit';
 import { Item } from '../items';
 import { jungle, lawn, ribbon, rock, room, sand } from '../land';
 import { Life, type Place } from '../life';
@@ -163,7 +163,7 @@ function pier(b: Batch, glow: Batch, rand: () => number) {
 		b.rod([side, top + 0.38, to + 1.08], [side, top + 0.5, to + 1.9], 0.03, ink.sandLight);
 		// Lanterns at the end show the pelican the way.
 		b.cyl(0.03, 0.17, 0.12, ink.bamboo, side, top + 1.0, to + 0.25, 8);
-		glow.cyl(0.11, 0.09, 0.26, '#ffd27a', side, top + 0.74, to + 0.25, 8);
+		glow.cyl(0.11, 0.09, 0.26, LIT, side, top + 0.74, to + 0.25, 8);
 	}
 	const covers = [ink.red, '#27597c', ink.gold, '#3f8a5c', ink.orange, '#7d4a6b'];
 	const pile = (px: number, y: number, pz: number, count: number) => {
@@ -481,7 +481,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		b.ball(0.025, '#a8601a', rx - 0.25 + i * 0.25, FLOOR + 0.82, rz - 0.27, 0);
 	b.cyl(0.03, 0.03, 1.75, ink.gold, rx + 1, FLOOR, rz - 0.6, 8);
 	b.cyl(0.18, 0.2, 0.05, ink.woodDark, rx + 1, FLOOR, rz - 0.6, 12);
-	glow.cyl(0.15, 0.3, 0.32, '#ffe0a0', rx + 1, FLOOR + 1.7, rz - 0.6, 14);
+	glow.cyl(0.15, 0.3, 0.32, LIT, rx + 1, FLOOR + 1.7, rz - 0.6, 14);
 	b.cyl(0.28, 0.28, 0.05, ink.woodTop, 2.45, FLOOR + 0.5, rz + 0.1, 12);
 	b.cyl(0.05, 0.16, 0.5, ink.woodDark, 2.45, FLOOR, rz + 0.1, 8);
 	pile(2.42, FLOOR + 0.55, rz + 0.1, 2);

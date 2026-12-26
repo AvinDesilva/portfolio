@@ -35,7 +35,7 @@ import {
 } from './islands';
 import { landing } from './islands/library';
 import type { Life } from './life';
-import { Batch, clamp, ink } from './kit';
+import { Batch, clamp, ink, LIT } from './kit';
 import { rim, ropeBridge, strays } from './land';
 import { LAMP, canClear, createLooks } from './looks';
 import { bridges, nearest, raise } from './map';
@@ -176,9 +176,9 @@ function lamplight() {
 	c.width = c.height = 128;
 	const g = c.getContext('2d')!;
 	const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-	fade.addColorStop(0, 'rgba(255,190,110,0.85)');
-	fade.addColorStop(0.45, 'rgba(255,160,80,0.28)');
-	fade.addColorStop(1, 'rgba(255,140,60,0)');
+	fade.addColorStop(0, 'rgba(255,255,255,0.85)');
+	fade.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+	fade.addColorStop(1, 'rgba(255,255,255,0)');
 	g.fillStyle = fade;
 	g.fillRect(0, 0, 128, 128);
 	const material = new MeshBasicMaterial({
@@ -218,7 +218,7 @@ function fireflies(crew: Troop, first: number) {
 		return {
 			i,
 			nest: new Vector3(Math.cos(a) * r, 0.9 + (i % 7) * 0.45, Math.sin(a) * r),
-			node: crew.loose('spark', '#fff0a0', [0.07, 0.07, 0.07])
+			node: crew.loose('spark', LIT, [0.07, 0.07, 0.07])
 		};
 	});
 	return (t: number, lit: number) => {
@@ -293,7 +293,7 @@ export async function createTown(o: Options) {
 	};
 
 	const looks = createLooks(islands.map(({ at }) => pin(LAMP.clone().add(at), at)));
-	const { hue, grown, time, towards, lampLight } = looks.uniforms;
+	const { hue, grown, time, towards, lampLight, bulb } = looks.uniforms;
 
 	const crowd = new Crowd();
 	/** Each part rises by itself: when it starts, and how long it takes. */
@@ -388,7 +388,7 @@ export async function createTown(o: Options) {
 	const pools = lamplight();
 	const fill = new AmbientLight();
 	const { sun, cover } = moonlight();
-	scene.add(envelope, crowd.build(looks.fur), pools.mesh, fill, sun);
+	scene.add(envelope, crowd.build(looks.fur, looks.spark), pools.mesh, fill, sun);
 	await breathe();
 
 	const rider = createRider();
@@ -540,8 +540,9 @@ export async function createTown(o: Options) {
 		lifted = -1;
 	};
 
-	/** How bright the lamps are. */
+	/** How bright the lamps are, and the colour of their light. */
 	let lamps = 0;
+	const lamp = new Color(moods[0].lamp);
 	const paint = (blend: number) => {
 		const g = moods[mood];
 		sky.lerp(scratch.c.set(g.sky), blend);
@@ -554,7 +555,11 @@ export async function createTown(o: Options) {
 		fill.intensity += (g.fillPower - fill.intensity) * blend;
 		hue.value += ((g.hue * Math.PI) / 180 - hue.value) * blend;
 		lamps += (g.lamps - lamps) * blend;
-		lampLight.value.set('#ffb870').multiplyScalar(lamps);
+		lamp.lerp(scratch.c.set(g.lamp), blend);
+		bulb.value.lerp(scratch.c.set(g.bulb), blend);
+		lampLight.value.copy(lamp).multiplyScalar(lamps);
+		// Paler than the light itself, because it is added to what lies there
+		pools.material.color.copy(lamp).convertLinearToSRGB();
 		pools.material.opacity = clamp(lamps / 24, 0, 1) * 0.55 * clamp(rise - 2.8, 0, 1);
 	};
 

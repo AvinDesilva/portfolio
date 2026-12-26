@@ -1,4 +1,4 @@
-import { Batch, ink, seeded, type Point } from './kit';
+import { Batch, ink, LIT, seeded, type Point } from './kit';
 
 const rand = seeded(77);
 const grains = [ink.grain, '#b56d40', '#9c5a36'];
@@ -241,7 +241,7 @@ export const tools = {
 		b.cyl(0.09, 0.1, 0.03, ink.dark, x, y, z, 10);
 		b.cyl(0.015, 0.015, 0.3, ink.gold, x, y + 0.03, z, 6);
 		b.cyl(0.05, 0.15, 0.13, color, x, y + 0.29, z, 10);
-		glow.cyl(0.12, 0.13, 0.02, '#ffe2a0', x, y + 0.275, z, 10);
+		glow.cyl(0.12, 0.13, 0.02, LIT, x, y + 0.275, z, 10);
 	}
 };
 
@@ -278,7 +278,7 @@ export function portrait(b: Batch, fur: string, coat: string) {
 export function lantern(b: Batch, glow: Batch, x: number, y: number, z: number, drop: number) {
 	b.box(0.02, drop, 0.02, ink.dark, x, y - drop, z);
 	b.cyl(0.05, 0.2, 0.1, ink.bamboo, x, y - drop - 0.08, z, 10);
-	glow.cyl(0.14, 0.11, 0.22, '#ffd27a', x, y - drop - 0.29, z, 10);
+	glow.cyl(0.14, 0.11, 0.22, LIT, x, y - drop - 0.29, z, 10);
 	b.cyl(0.13, 0.13, 0.03, ink.bamboo, x, y - drop - 0.32, z, 10);
 	for (let i = 0; i < 4; i++)
 		b.box(
@@ -371,7 +371,7 @@ export function garland(b: Batch, glow: Batch, from: Point, to: Point, sag: numb
 		const [x, y, z] = at((i + 0.5) / n);
 		if (i % 2) {
 			b.box(0.012, 0.08, 0.012, ink.dark, x, y - 0.08, z);
-			glow.ball(0.075, '#ffd98a', x, y - 0.14, z, 1);
+			glow.ball(0.075, LIT, x, y - 0.14, z, 1);
 		} else b.cyl(0.13, 0.005, 0.26, flags[(i / 2) % 5], x, y - 0.27, z, 3, [0, turn, 0]);
 	}
 }

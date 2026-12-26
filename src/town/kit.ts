@@ -364,6 +364,9 @@ export function seeded(seed: number) {
 	};
 }
 
+/** For lanterns and fireflies: `looks.ts` gives whatever has exactly this colour the one of the lamps, which the dice change. */
+export const LIT = '#ffffff';
+
 export const ink = {
 	// The island: moonlit blues, with earth and sand to warm them
 	grass: '#10b4d2',

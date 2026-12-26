@@ -1,4 +1,4 @@
-import { Batch, ink } from './kit';
+import { Batch, ink, LIT } from './kit';
 import { vine } from './plants';
 
 /** Height of the boards you walk on, and of the short wall around them. */
@@ -99,7 +99,7 @@ export function platform({ b, glow }: Room, look: Look) {
 		place(glow, () => {
 			for (const g of gaps)
 				for (const s of [-1, 1])
-					glow.cyl(0.12, 0.1, 0.26, '#ffd27a', g + s * (GAP / 2 + 0.06), 1.05, out, 8);
+					glow.cyl(0.12, 0.1, 0.26, LIT, g + s * (GAP / 2 + 0.06), 1.05, out, 8);
 		});
 	}
 }

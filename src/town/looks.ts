@@ -22,6 +22,8 @@ interface Look {
 	fall?: boolean;
 	/** Turns see-through when it comes between you and a room. */
 	clear?: boolean;
+	/** Whatever is `LIT` shines in the colour of the lamps. */
+	bulb?: boolean;
 	/** Lit by a lamp: the one of the island this is part of, or whichever is nearest. */
 	lamp?: 'own' | 'nearest';
 }
@@ -61,7 +63,8 @@ export function createLooks(lamps: Vector3[]) {
 		towards: { value: new Vector2() },
 		loads: { value: loads.spots },
 		lamps: { value: lamps },
-		lampLight: { value: new Color() }
+		lampLight: { value: new Color() },
+		bulb: { value: new Color() }
 	};
 
 	/** Small additions to three's own materials. */
@@ -168,6 +171,7 @@ export function createLooks(lamps: Vector3[]) {
 				uniform float time;
 				uniform vec2 towards;
 				uniform vec3 lampLight;
+				uniform vec3 bulb;
 				${shared}`
 			);
 			// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
@@ -183,6 +187,12 @@ export function createLooks(lamps: Vector3[]) {
 						vec3 t = c * cos(turn) + cross(k, c) * sin(turn) + k * dot(k, c) * (1.0 - cos(turn));
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
 					}`
+				);
+			if (look.bulb)
+				fragment = fragment.replace(
+					'#include <color_fragment>',
+					`#include <color_fragment>
+					diffuseColor.rgb = mix(diffuseColor.rgb, bulb, step(0.999, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))));`
 				);
 			// Streaks of foam, each on its own strand. They get longer and faster on the way down, because
 			// they are spaced by how long the water has fallen and not by how far.
@@ -244,12 +254,14 @@ export function createLooks(lamps: Vector3[]) {
 		land: lit({ lamp: 'own', hue: true, grow: true, sway: true }),
 		treetops,
 		room: lit({ lamp: 'own', grow: true, sway: true }),
-		glow: bright({ grow: true }),
+		glow: bright({ grow: true, bulb: true }),
 		water,
 		planks: lit({ lamp: 'nearest', bridge: true }),
 		strays: lit({ hue: true, sway: true }),
 		balloon: lit({}),
 		/** For animals, whose colours come with each shape. */
-		fur: dress(new MeshLambertMaterial(), { lamp: 'nearest' })
+		fur: dress(new MeshLambertMaterial(), { lamp: 'nearest' }),
+		/** For fireflies and other small things that shine. */
+		spark: dress(new MeshBasicMaterial(), { bulb: true })
 	};
 }

@@ -142,15 +142,20 @@ export function createRider() {
 			to: new Quaternion().setFromAxisAngle(new Vector3(0.3, 1, 0.2).normalize(), 0.5 + i)
 		};
 	});
-	const glass = new Mesh(
-		new SphereGeometry(0.58, 28, 20),
-		new MeshLambertMaterial({
-			color: '#c9f6ff',
-			transparent: true,
-			opacity: 0.34,
-			depthWrite: false
-		})
-	);
+	const clear = new MeshLambertMaterial({
+		color: '#c9f6ff',
+		transparent: true,
+		depthWrite: false
+	});
+	// Clear where you look straight through it. Only the rim shows, as on a real glass ball.
+	clear.onBeforeCompile = (shader) => {
+		shader.fragmentShader = shader.fragmentShader.replace(
+			'#include <opaque_fragment>',
+			`#include <opaque_fragment>
+			gl_FragColor.a = 0.05 + 0.5 * pow(1.0 - abs(normal.z), 2.5);`
+		);
+	};
+	const glass = new Mesh(new SphereGeometry(0.58, 40, 28), clear);
 	const shine = new Mesh(
 		new SphereGeometry(0.075, 12, 8),
 		new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false })
@@ -159,7 +164,7 @@ export function createRider() {
 	shine.position.set(0.05, 0.4, 0.42);
 	const aura = new Mesh(
 		new SphereGeometry(0.66, 20, 14),
-		new MeshBasicMaterial({ color: '#8df0ff', transparent: true, opacity: 0.1, depthWrite: false })
+		new MeshBasicMaterial({ color: '#8df0ff', transparent: true, opacity: 0.03, depthWrite: false })
 	);
 	ball.add(glass, shine, aura);
 	scene.add(ball, crowd.build(new MeshLambertMaterial()));
@@ -226,7 +231,7 @@ export function createRider() {
 				d.mesh.rotateX(shake * shake * 20);
 				d.mesh.rotateY(shake * shake * 14);
 			});
-			aura.material.opacity = 0.1 + shake * 0.35;
+			aura.material.opacity = 0.03 + shake * 0.15;
 			aura.scale.setScalar(1 + shake * 0.35);
 		}
 	};
