@@ -77,6 +77,33 @@ export class Batch {
 		return this.count / 3;
 	}
 
+	/**
+	 * Calls `visit` for points all over whatever stands still between two heights, at most `apart` from each other.
+	 * Leaves and other things in the wind don't count.
+	 */
+	solid(low: number, high: number, apart: number, visit: (x: number, z: number) => void) {
+		const { pos, col, count } = this;
+		for (let i = 0; i < count; i += 3) {
+			const [a, b, c] = [i * 3, i * 3 + 3, i * 3 + 6];
+			const [ya, yb, yc] = [pos[a + 1], pos[b + 1], pos[c + 1]];
+			if (Math.max(ya, yb, yc) < low || Math.min(ya, yb, yc) > high) continue;
+			if (col[i * 4 + 3] < 65535 || col[i * 4 + 7] < 65535 || col[i * 4 + 11] < 65535) continue;
+			const side = (p: number, q: number) =>
+				Math.hypot(pos[p] - pos[q], pos[p + 1] - pos[q + 1], pos[p + 2] - pos[q + 2]);
+			const n = Math.max(1, Math.ceil(Math.max(side(a, b), side(b, c), side(c, a)) / apart));
+			for (let j = 0; j <= n; j++)
+				for (let k = 0; k <= n - j; k++) {
+					const [u, v] = [j / n, k / n];
+					const y = ya + (yb - ya) * u + (yc - ya) * v;
+					if (y < low || y > high) continue;
+					visit(
+						pos[a] + (pos[b] - pos[a]) * u + (pos[c] - pos[a]) * v,
+						pos[a + 2] + (pos[b + 2] - pos[a + 2]) * u + (pos[c + 2] - pos[a + 2]) * v
+					);
+				}
+		}
+	}
+
 	private fit(more: number) {
 		const need = this.count + more;
 		if (need * 3 <= this.pos.length) return;

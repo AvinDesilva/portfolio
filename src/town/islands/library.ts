@@ -1050,7 +1050,7 @@ function outdoors(crew: Troop, life: Life) {
 		}
 	});
 	life.add(gardener, gardenSpot, [lookoutSpot]);
-	life.floor = (x, z) => {
+	life.land = (x, z) => {
 		// A step leads up to the dock
 		const on = Math.abs(x - dock.x) < dock.wide / 2 ? smooth((dock.from + 0.8 - z) / 0.8) : 0;
 		return floorAt(x, z) + (dock.top - 0.03) * on;
