@@ -293,6 +293,37 @@
 				/>
 			</svg>
 		</button>
+		<div id="tour" role="region" aria-label="How to move around">
+			<ol aria-live="polite">
+				<li data-gesture="turn">
+					<p>
+						<span class="by-touch">Swipe sideways to turn</span
+						><span class="by-mouse">Drag or two-finger swipe to turn</span>
+					</p>
+				</li>
+				<li data-gesture="tilt">
+					<p>Swipe up to see it from the side</p>
+				</li>
+				<li data-gesture="zoom">
+					<p>
+						<span class="by-touch">Double-tap to zoom in</span
+						><span class="by-mouse">Scroll wheel or pinch to zoom</span>
+					</p>
+				</li>
+				<li data-gesture="move">
+					<p class="first">
+						<span class="by-touch">Tap the hand button</span
+						><span class="by-mouse">Click the hand button</span>
+					</p>
+					<p class="then">Now drag to move</p>
+					<svg class="point" viewBox="0 0 32 40" aria-hidden="true">
+						<path d="M16 4v30M5 24l11 12 11-12" />
+					</svg>
+				</li>
+				<li><p>That's all. Have a look around!</p></li>
+			</ol>
+			<button type="button">Skip</button>
+		</div>
 		<button id="dice" type="button"><span>Roll the dice</span></button>
 		<p id="mood" role="status"></p>
 

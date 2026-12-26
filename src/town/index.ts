@@ -20,7 +20,7 @@ import {
 	Vector3,
 	WebGLRenderer
 } from 'three';
-import { createControls } from './controls';
+import { createControls, type Gesture } from './controls';
 import { Crowd, Troop } from './crowd';
 import {
 	islands,
@@ -87,6 +87,8 @@ export interface Options {
 	onHover: (island: string | null) => void;
 	/** The view became level, or tilted again: by its button or by a drag. */
 	onFlat: (flat: boolean) => void;
+	/** The visitor has just turned, tilted, zoomed or moved the islands by hand. */
+	onGesture: (what: Gesture) => void;
 	/** Called once, when everything has risen into place. */
 	onRisen: () => void;
 }
@@ -564,9 +566,10 @@ export async function createTown(o: Options) {
 		const blend = snap ? 1 : 1 - Math.exp(-dt * 6);
 		// While a finger is down the islands follow it exactly.
 		const held = snap || controls.touched || controls.gliding ? 1 : blend;
+		const follow = controls.touched || controls.drifting ? 1 : blend;
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
-			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : controls.touched ? 1 : blend);
+			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : follow);
 		const { v: middle } = scratch;
 		aim(camera, eye.tilt, middle.copy(eye));
 		// The clouds are seen from higher up, so for them it matters how near the middle of the view is. This keeps it the same.
@@ -701,10 +704,11 @@ export async function createTown(o: Options) {
 		canvas: o.canvas,
 		calm: o.calm,
 		middle: goal,
+		onGesture: o.onGesture,
 		slide,
 		onTap(e) {
 			const id = hit(e);
-			if (id && id !== place?.id) o.onPick(id);
+			return id && id !== place?.id ? () => o.onPick(id) : null;
 		},
 		tilts: [-TILT, 0.55],
 		onLetGo() {
@@ -784,8 +788,9 @@ export async function createTown(o: Options) {
 			measure();
 			wake(1800);
 		},
-		/** Back to how this place is first shown: centered, not turned and at its own size. */
-		recenter() {
+		/** Back to how this place is first shown: centered, not turned and at its own size. `tilted` also ends the flat view. */
+		recenter(tilted = false) {
+			if (tilted && flat) setFlat(false);
 			settleView();
 			wake(1800);
 		},

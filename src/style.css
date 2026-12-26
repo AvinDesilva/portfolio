@@ -264,6 +264,7 @@ article h3 {
 #stage,
 #steer,
 #grab,
+#tour,
 #dice,
 #mood {
 	display: none;
@@ -704,6 +705,482 @@ section h2 + p {
 	}
 	.inside #steer #flat {
 		order: -1;
+	}
+}
+/* On the first visit: a see-through hand in the corner shows each gesture, and everything else is darkened. */
+.live.risen.touring:not(.inside) #tour {
+	position: fixed;
+	z-index: 2;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	justify-content: flex-end;
+	padding: 0 20px max(74px, calc(env(safe-area-inset-bottom, 0px) + 62px));
+	background: rgb(1 6 14 / 0.62);
+	/* Gestures go through to the islands. */
+	pointer-events: none;
+	transition: background 0.35s;
+	animation: dim 0.6s;
+}
+#tour.trying {
+	background: rgb(1 6 14 / 0.25) !important;
+}
+#tour ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+#tour li {
+	display: none;
+	width: 240px;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	transition: opacity 0.3s;
+}
+#tour li.now {
+	display: flex;
+	animation: dim 0.4s;
+}
+#tour.did li {
+	opacity: 0;
+	transition-delay: 0.35s;
+}
+#tour p {
+	font-size: 1.2rem;
+	font-weight: 650;
+	line-height: 1.25;
+	text-align: center;
+	text-shadow: 0 0 8px var(--sky);
+}
+#tour .beat {
+	width: 240px;
+	overflow: visible;
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#tour .hand {
+	transform: translate(var(--from));
+	fill: rgb(255 255 255 / 0.32);
+	stroke: rgb(255 255 255 / 0.92);
+	stroke-width: 0.9;
+}
+#tour .crease {
+	fill: none;
+}
+/* The button or wheel of the mouse that is in use */
+#tour .lit {
+	fill: rgb(255 255 255 / 0.8);
+	stroke: none;
+}
+#tour .stay .hand {
+	transform: translate(var(--stay));
+}
+/* Two dots, and the track that joins them */
+#tour .track {
+	stroke: rgb(255 255 255 / 0.16);
+}
+#tour .line {
+	stroke: rgb(255 255 255 / 0.55);
+	stroke-width: 2.5;
+	stroke-dasharray: 1 8;
+}
+#tour .done {
+	stroke: var(--orange);
+	stroke-width: 5;
+	stroke-dasharray: 1 2;
+	stroke-dashoffset: 1;
+}
+#tour .dot {
+	fill: color-mix(in srgb, var(--orange) 78%, transparent);
+	stroke: #fff;
+	stroke-width: 3;
+}
+#tour .ring,
+#tour .burst {
+	stroke: #fff;
+	stroke-width: 2.5;
+	opacity: 0;
+}
+#tour .burst {
+	stroke: var(--orange);
+	stroke-width: 4;
+}
+#tour :is(.dot, .ring, .burst) {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+#tour text {
+	fill: #fff;
+	font-size: 19px;
+	font-weight: 750;
+	text-anchor: middle;
+}
+#tour button {
+	min-height: 44px;
+	margin-right: 110px;
+	padding: 8px 16px;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font: inherit;
+	font-weight: 650;
+	text-decoration: underline;
+	cursor: pointer;
+	pointer-events: auto;
+}
+/* The last gesture comes in two parts: press the hand button, which stands out of the dark, then drag. */
+.live.risen.touring:not(.inside):has(#tour li[data-gesture='move'].now) #grab {
+	z-index: 3;
+	outline: 3px solid var(--orange);
+	outline-offset: 3px;
+}
+#tour .point {
+	position: fixed;
+	right: 74px;
+	bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 58px);
+	width: 32px;
+	fill: none;
+	stroke: var(--orange);
+	stroke-width: 5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.live:has(#steer.open) #tour .point {
+	right: 144px;
+}
+/* Until the button is on there is only the arrow to it, and after that only the drag. */
+.live:has(#grab[aria-pressed='false']) #tour li[data-gesture='move'] :is(.beat, .then),
+.live:has(#grab[aria-pressed='true']) #tour li[data-gesture='move'] :is(.point, .first) {
+	display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.live.risen.touring:has(#tour li[data-gesture='move'].now) #grab[aria-pressed='false'] {
+		animation: beckon 1.2s ease-out infinite;
+	}
+	#tour .point {
+		animation: nod 0.6s ease-in-out infinite alternate;
+	}
+	@keyframes beckon {
+		from {
+			box-shadow: 0 0 0 0 var(--orange);
+		}
+		to {
+			box-shadow: 0 0 0 18px transparent;
+		}
+	}
+	@keyframes nod {
+		to {
+			translate: 0 -9px;
+		}
+	}
+}
+#tour:has(li:last-child.now) button {
+	visibility: hidden;
+}
+@media (pointer: coarse) {
+	#tour .by-mouse {
+		display: none;
+	}
+}
+@media not (pointer: coarse) {
+	#tour .by-touch {
+		display: none;
+	}
+}
+@keyframes dim {
+	from {
+		opacity: 0;
+	}
+}
+/*
+ * One round takes 2.4 seconds. A ring closes in on the first dot and meets it on the beat, at 25%. The hand then slides
+ * along the track, and reaches the second dot on the beat, at 75%, just as the ring there closes. A double tap is
+ * quicker: its second beat is at 45%.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	#tour .hand {
+		animation: beat-slide 2.4s linear infinite;
+	}
+	#tour .done {
+		animation: beat-fill 2.4s linear infinite;
+	}
+	#tour .first .ring {
+		animation: beat-ring-first 2.4s linear infinite;
+	}
+	#tour .first .dot {
+		animation: beat-dot-first 2.4s linear infinite;
+	}
+	#tour .first .burst {
+		animation: beat-burst-first 2.4s linear infinite;
+	}
+	#tour .second .ring {
+		animation: beat-ring-second 2.4s linear infinite;
+	}
+	#tour .second .dot {
+		animation: beat-dot-second 2.4s linear infinite;
+	}
+	#tour .second .burst {
+		animation: beat-burst-second 2.4s linear infinite;
+	}
+	#tour .quick .hand {
+		animation: beat-tap 2.4s linear infinite;
+	}
+	#tour .quick .done {
+		animation: none;
+	}
+	#tour .quick .second .ring {
+		animation: beat-ring-quick 2.4s linear infinite;
+	}
+	#tour .quick .second .dot {
+		animation: beat-dot-quick 2.4s linear infinite;
+	}
+	#tour .quick .second .burst {
+		animation: beat-burst-quick 2.4s linear infinite;
+	}
+	#tour .stay .hand {
+		animation: none;
+	}
+	#tour .stay .lit {
+		animation: beat-wheel 0.6s linear infinite;
+	}
+	@keyframes beat-wheel {
+		from {
+			opacity: 0;
+			transform: translateY(2px);
+		}
+		40% {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+			transform: translateY(-3px);
+		}
+	}
+	/* The visitor did it: both dots are hit at once. */
+	#tour.did .beat .burst {
+		animation: hit 0.45s ease-out both;
+	}
+	@keyframes hit {
+		from {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+			transform: scale(2.6);
+		}
+	}
+	@keyframes beat-slide {
+		0% {
+			opacity: 0;
+			transform: translate(var(--from)) translate(10px, 22px);
+		}
+		10% {
+			opacity: 1;
+		}
+		25%,
+		29% {
+			opacity: 1;
+			transform: translate(var(--from));
+			animation-timing-function: ease-in-out;
+		}
+		75%,
+		85% {
+			opacity: 1;
+			transform: translate(var(--to));
+		}
+		96%,
+		100% {
+			opacity: 0;
+			transform: translate(var(--to)) translate(10px, 22px);
+		}
+	}
+	@keyframes beat-fill {
+		0%,
+		29% {
+			opacity: 1;
+			stroke-dashoffset: 1;
+			animation-timing-function: ease-in-out;
+		}
+		75%,
+		85% {
+			opacity: 1;
+			stroke-dashoffset: 0;
+		}
+		96%,
+		100% {
+			opacity: 0;
+			stroke-dashoffset: 0;
+		}
+	}
+	@keyframes beat-tap {
+		0% {
+			opacity: 0;
+			transform: translate(var(--from)) translate(10px, 22px);
+		}
+		10%,
+		18% {
+			opacity: 1;
+			transform: translate(var(--from)) translate(5px, 12px);
+		}
+		25%,
+		28% {
+			transform: translate(var(--from));
+		}
+		36%,
+		39% {
+			transform: translate(var(--to)) translate(5px, 12px);
+		}
+		45%,
+		49% {
+			opacity: 1;
+			transform: translate(var(--to));
+		}
+		65%,
+		100% {
+			opacity: 0;
+			transform: translate(var(--to)) translate(10px, 22px);
+		}
+	}
+	@keyframes beat-ring-first {
+		0%,
+		2% {
+			opacity: 0;
+			transform: scale(2.8);
+		}
+		24% {
+			opacity: 0.95;
+			transform: none;
+		}
+		25%,
+		100% {
+			opacity: 0;
+			transform: none;
+		}
+	}
+	@keyframes beat-dot-first {
+		0%,
+		24% {
+			transform: none;
+		}
+		27% {
+			transform: scale(1.22);
+		}
+		34%,
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes beat-burst-first {
+		0%,
+		24% {
+			opacity: 0;
+			transform: none;
+		}
+		25% {
+			opacity: 1;
+			transform: none;
+			animation-timing-function: ease-out;
+		}
+		40%,
+		100% {
+			opacity: 0;
+			transform: scale(2.2);
+		}
+	}
+	@keyframes beat-ring-second {
+		0%,
+		38% {
+			opacity: 0;
+			transform: scale(2.8);
+		}
+		74% {
+			opacity: 0.95;
+			transform: none;
+		}
+		75%,
+		100% {
+			opacity: 0;
+			transform: none;
+		}
+	}
+	@keyframes beat-dot-second {
+		0%,
+		74% {
+			transform: none;
+		}
+		77% {
+			transform: scale(1.22);
+		}
+		84%,
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes beat-burst-second {
+		0%,
+		74% {
+			opacity: 0;
+			transform: none;
+		}
+		75% {
+			opacity: 1;
+			transform: none;
+			animation-timing-function: ease-out;
+		}
+		90%,
+		100% {
+			opacity: 0;
+			transform: scale(2.2);
+		}
+	}
+	@keyframes beat-ring-quick {
+		0%,
+		22% {
+			opacity: 0;
+			transform: scale(2.8);
+		}
+		44% {
+			opacity: 0.95;
+			transform: none;
+		}
+		45%,
+		100% {
+			opacity: 0;
+			transform: none;
+		}
+	}
+	@keyframes beat-dot-quick {
+		0%,
+		44% {
+			transform: none;
+		}
+		47% {
+			transform: scale(1.22);
+		}
+		54%,
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes beat-burst-quick {
+		0%,
+		44% {
+			opacity: 0;
+			transform: none;
+		}
+		45% {
+			opacity: 1;
+			transform: none;
+			animation-timing-function: ease-out;
+		}
+		60%,
+		100% {
+			opacity: 0;
+			transform: scale(2.2);
+		}
 	}
 }
 /* Nothing slides or fades while the page is still being set up. */
