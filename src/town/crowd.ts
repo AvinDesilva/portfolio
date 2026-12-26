@@ -164,6 +164,8 @@ export class Troop {
 	spots: Spot[] = [];
 	/** What its animals decide to do, if they do. */
 	life?: Life;
+	/** Whether shapes have come or gone since it was last lined up to be drawn. */
+	changed = false;
 	/** Moves this troop to time `t`. `lit` goes from 0 to 1 once everything has risen. */
 	act: (t: number, lit: number) => void = () => {};
 
@@ -173,6 +175,17 @@ export class Troop {
 		private reach = Infinity
 	) {
 		this.node.position.copy(at);
+	}
+
+	/** Hands something over to another troop, with all shapes that hang on it. */
+	pass(what: Object3D, to: Troop) {
+		if (to === this) return;
+		const all = new Set<Object3D>();
+		what.traverse((o) => all.add(o));
+		const goes = ([, { on }]: [Part, Hung]) => all.has(on);
+		to.hung.push(...this.hung.filter(goes));
+		this.hung = this.hung.filter((h) => !goes(h));
+		this.changed = to.changed = true;
 	}
 
 	/** Hangs a shape on a joint, so it moves with it. */
@@ -215,9 +228,27 @@ export class Creature {
 	/** Called on every frame, for what it always does. */
 	idle?: (t: number, i: number) => void;
 
-	constructor(readonly troop: Troop) {
+	/** Which one of its troop it was at first, so not all of them do the same at the same time. */
+	private nth: number;
+
+	constructor(public troop: Troop) {
+		troop.node.add(this.root);
+		this.nth = troop.animals.push(this) - 1;
+	}
+
+	/** One moment of what it always does. */
+	live(t: number) {
+		this.idle?.(t, this.nth);
+	}
+
+	/** Goes over to another troop, with all it wears and holds. */
+	join(troop: Troop) {
+		const { animals } = this.troop;
+		animals.splice(animals.indexOf(this), 1);
+		this.troop.pass(this.root, troop);
 		troop.node.add(this.root);
 		troop.animals.push(this);
+		this.troop = troop;
 	}
 
 	/** Adds a joint to another one, that can be moved, turned and scaled. */
@@ -304,6 +335,7 @@ export class Crowd {
 	/** Lines up the shapes of the troops that are on screen. Needed only when that changes. */
 	private gather(shown: Troop[]) {
 		this.shown = shown;
+		for (const one of shown) one.changed = false;
 		for (const d of this.drawn) {
 			d.list = shown.flatMap((t) => t.hung.filter(([p]) => p === d.part).map(([, h]) => h));
 			d.list.forEach((h, i) => d.mesh.setColorAt(i, h.color));
@@ -328,13 +360,16 @@ export class Crowd {
 		// Life goes on where nobody looks. It costs next to nothing.
 		for (const one of this.troops) one.life?.think(t);
 		const shown = this.troops.filter((one) => one.seen(this.view));
-		if (shown.length !== this.shown.length || shown.some((one, i) => one !== this.shown[i]))
+		if (
+			shown.length !== this.shown.length ||
+			shown.some((one, i) => one !== this.shown[i] || one.changed)
+		)
 			this.gather(shown);
 		for (const one of shown) {
 			one.act(t, lit);
 			for (const spot of one.spots) spot.move(t, lit);
 			one.life?.move(t, lit);
-			one.animals.forEach((a, i) => a.idle?.(t, i));
+			for (const a of one.animals) a.live(t);
 			one.node.updateMatrixWorld(true);
 		}
 		for (const { mesh, list } of this.drawn) {

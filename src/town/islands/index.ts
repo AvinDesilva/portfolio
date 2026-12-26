@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Troop } from '../crowd';
 import type { Batch } from '../kit';
+import { Life } from '../life';
 import type { Hook } from '../signs';
 import { Trails, type Trail } from '../spots';
 import { library } from './library';
@@ -56,13 +57,30 @@ export interface Island {
 /** Every island there is. Camera, clicks, signs, light, shadows and fireflies all follow from this list. */
 export const islands: Island[] = [workshop, library];
 
+/** Two monkeys can't pass each other between the ropes, so each bridge leads one way. Each end is `island:point`. */
+const crossings = [
+	['workshop:bridgeOut', 'library:bridgeOut'],
+	['library:bridgeBack', 'workshop:bridgeBack']
+];
+
 /** The way from any spot to any other. */
 export function trails() {
 	const all = new Trails(islands);
-	// Two monkeys can't pass each other between the ropes, so each bridge leads one way.
-	all.link('workshop:bridgeOut', 'library:bridgeOut');
-	all.link('library:bridgeBack', 'workshop:bridgeBack');
+	for (const [from, to] of crossings) all.link(from, to);
 	return all;
+}
+
+/** Lets those who live on the islands visit each other. The troops come in the same order as `islands`. */
+export function neighbours(troops: Troop[]) {
+	const lives = troops.map((troop) => troop.life!);
+	const end = (name: string): [Life, string] => {
+		const [id, point] = name.split(':');
+		return [lives[islands.findIndex((island) => island.id === id)], point];
+	};
+	Life.join(
+		lives,
+		crossings.map(([from, to]) => ({ from: end(from), to: end(to) }))
+	);
 }
 
 /** The view of all islands together, and the one for a phone held upright. Widen both for a new island. */

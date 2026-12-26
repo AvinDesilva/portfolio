@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { smooth } from './ease';
 import { FLOOR, HALF_D, HALF_W } from './platform';
 
 /** The middle of each island, and of the outdoor room on it. */
@@ -108,6 +109,9 @@ function dip(x: number, z: number, t: number) {
 	return Math.min(d, 1.6) * DIP * give(t);
 }
 
+/** How far before a bridge someone begins to step up onto it. */
+export const STEP = 0.4;
+
 /** Height of the grass, step or floor, seen from the middle of any island. */
 export function floorAt(x: number, z: number) {
 	const out = Math.max(Math.abs(x) - HALF_W, Math.abs(z) - HALF_D);
@@ -116,10 +120,18 @@ export function floorAt(x: number, z: number) {
 
 /** Height of whatever a monkey would stand on here: grass, step, floor or bridge. */
 export function ground(x: number, z: number) {
-	const over = onBridge(x, z);
-	if (over) return hangs(over.b, over.t) - dip(x, z, over.t);
 	const at = nearest(x, z);
-	return at.y + floorAt(x - at.x, z - at.z);
+	const land = at.y + floorAt(x - at.x, z - at.z);
+	const over = onBridge(x, z, STEP);
+	if (!over) return land;
+	const { b, t } = over;
+	const on = Math.min(1, Math.max(0, t));
+	const plank = hangs(b, on) - dip(x, z, on);
+	// A step up in front of the first plank
+	const near = smooth(
+		1 - (Math.abs(t - on) * Math.hypot(b.to.x - b.from.x, b.to.z - b.from.z)) / STEP
+	);
+	return land + (plank - land) * near;
 }
 
 /** A closed path through these points: x and z, seen from the middle of `at` if that is given. */

@@ -59,7 +59,8 @@ export class Item extends Thing {
 	left = 1;
 
 	constructor(
-		private troop: Troop,
+		/** Whom it belongs to, also while it is somewhere else. */
+		readonly troop: Troop,
 		readonly kind: 'banana' | 'book',
 		/** Where it comes from, and goes back to. */
 		readonly home: Lying,
@@ -90,11 +91,11 @@ export class Item extends Thing {
 		this.hang(who.hands[0], t);
 	}
 
-	/** Lays it down. */
-	lay(where: Lying, t: number) {
+	/** Lays it down on an island, on its own one if nothing else is said. */
+	lay(where: Lying, t: number, on = this.troop) {
 		this.holder = null;
 		this.lies = where;
-		this.hang(this.troop.node, t);
+		this.hang(on.node, t);
 	}
 
 	/** Another one comes up from below, where nobody sees it. */
