@@ -2,6 +2,7 @@ import '@fontsource-variable/gabarito/wght.css';
 import './style.css';
 import { gallery } from './gallery';
 import { steer } from './steer';
+import { createTour } from './tour';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const root = document.documentElement;
@@ -31,6 +32,7 @@ async function open() {
 	const { createTown } = await import('./town');
 	root.classList.add('live');
 
+	let tour: ReturnType<typeof createTour> | null = null;
 	const town = await createTown({
 		canvas: $<HTMLCanvasElement>('#town'),
 		stage: $('#stage'),
@@ -45,6 +47,9 @@ async function open() {
 			return panel
 				? { top: 70, right: panel.offsetWidth + 16, bottom: 40, left: 16 }
 				: { top: 16, right: 16, bottom: 8, left: 16 };
+		},
+		onGesture(what) {
+			tour?.made(what);
 		},
 		onRisen() {
 			root.classList.add('risen');
@@ -79,6 +84,7 @@ async function open() {
 	$('#dice').addEventListener('click', rollDice);
 
 	steer(town);
+	tour = createTour($('#stage'), () => town.recenter(true));
 
 	let first = true;
 	let before: HTMLElement | null = null;
@@ -98,6 +104,8 @@ async function open() {
 			for (const a of s.querySelectorAll('article')) a.classList.toggle('shown', a === item);
 		}
 		town.go(place, item?.id);
+		// An address that shows the hands again
+		if (location.hash === '#gestures') tour?.start();
 		window.scrollTo(0, 0);
 		const section = sections.find((s) => s.id === place);
 		section?.scrollTo({ top: 0 });

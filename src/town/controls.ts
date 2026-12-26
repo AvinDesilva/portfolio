@@ -1,5 +1,16 @@
 import { clamp } from './kit';
 
+/** How long to wait for a second tap, in milliseconds, and how far from the first it may be. */
+const DOUBLE = { wait: 280, near: 32 };
+/** How much closer a double tap brings you. */
+const CLOSER = 2;
+/** How quickly the islands come to rest after a swipe. */
+const DRAG = 3.2;
+
+export type Gesture = 'turn' | 'tilt' | 'zoom' | 'move';
+/** How much of each makes it a gesture and not a slip: circle parts, circle parts, times closer and pixels. */
+const ENOUGH: Record<Gesture, number> = { turn: 0.4, tilt: 0.15, zoom: 0.25, move: 60 };
+
 interface Options {
 	/** Takes the touches: the canvas and the labels over it. */
 	stage: HTMLElement;
@@ -9,11 +20,14 @@ interface Options {
 	middle: () => { cx: number; cy: number };
 	/** Moves the islands over the screen by this many pixels, by changing what is in the middle. */
 	slide: (x: number, y: number) => void;
-	onTap: (e: PointerEvent) => void;
+	/** Says what a tap here does, if anything. It is done once it is sure that no second tap follows. */
+	onTap: (e: PointerEvent) => (() => void) | null;
 	/** How far the view can be tilted by hand, down and up. */
 	tilts: [number, number];
 	/** The last finger was lifted after a drag. */
 	onLetGo: () => void;
+	/** The visitor has just finished one of these. */
+	onGesture: (what: Gesture) => void;
 	/** The mouse moved over the canvas, or left it. */
 	onHover: (e: PointerEvent | null) => void;
 	/** Something is about to move. */
@@ -28,6 +42,14 @@ export function createControls(o: Options) {
 	/** How fast the islands still turn after letting go. */
 	let glide = 0;
 	const gliding = () => Math.abs(glide) > 0.02;
+	/** How fast they still move over the screen after a pull, in pixels a second. */
+	const drift = { x: 0, y: 0 };
+	const drifting = () => Math.hypot(drift.x, drift.y) > 4;
+	const halt = () => {
+		glide = drift.x = drift.y = 0;
+	};
+	/** The last tap, and what it will do if it stays the only one. */
+	const tap = { time: -Infinity, x: 0, y: 0, timer: 0 };
 
 	// One finger spins and tilts, or pulls the islands along. Two fingers zoom and move.
 	const fingers = new Map<number, { x: number; y: number }>();
@@ -36,11 +58,20 @@ export function createControls(o: Options) {
 	/** Whether dragging pulls the islands along instead of turning them: always, or only this time. */
 	const pull = { always: false, now: false };
 	let lastMove = 0;
+	/** How much of each gesture has been made since the last report. */
+	const made: Record<Gesture, number> = { turn: 0, tilt: 0, zoom: 0, move: 0 };
+	const report = () => {
+		for (const what of Object.keys(made) as Gesture[]) {
+			if (Math.abs(made[what]) > ENOUGH[what]) o.onGesture(what);
+			made[what] = 0;
+		}
+	};
 	const zoomAt = (x: number, y: number, by: number) => {
 		const zoom = clamp(hand.zoom * by, 0.7, 5);
 		const ratio = zoom / hand.zoom;
 		const middle = o.middle();
 		const box = canvas.getBoundingClientRect();
+		made.zoom += Math.log(ratio);
 		hand.zoom = zoom;
 		// Whatever is under the pointer stays there.
 		o.slide((middle.cx - (x - box.left)) * (ratio - 1), (middle.cy - (y - box.top)) * (ratio - 1));
@@ -54,7 +85,8 @@ export function createControls(o: Options) {
 			start0 = { x: e.clientX, y: e.clientY };
 		} else moved = true;
 		fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-		glide = 0;
+		halt();
+		clearTimeout(tap.timer);
 	});
 	stage.addEventListener('pointermove', (e) => {
 		const f = fingers.get(e.pointerId);
@@ -77,21 +109,29 @@ export function createControls(o: Options) {
 		if (!stage.hasPointerCapture(e.pointerId)) stage.setPointerCapture(e.pointerId);
 		const dx = e.clientX - f.x;
 		const dy = e.clientY - f.y;
-		if (fingers.size === 1 && pull.now) o.slide(dx, dy);
-		else if (fingers.size === 1) {
+		const gap = Math.max(8, e.timeStamp - lastMove);
+		if (fingers.size === 1 && pull.now) {
+			o.slide(dx, dy);
+			made.move += Math.hypot(dx, dy);
+			drift.x = drift.x * 0.6 + clamp((dx / gap) * 1000, -2400, 2400) * 0.4;
+			drift.y = drift.y * 0.6 + clamp((dy / gap) * 1000, -2400, 2400) * 0.4;
+		} else if (fingers.size === 1) {
 			// Dragging across the whole screen turns the islands a little over halfway round.
 			const by = (-dx / clamp(canvas.clientWidth, 320, 900)) * 3.6;
 			hand.turn += by;
+			made.turn += by;
 			// A phone held sideways leaves less room to drag, so there it takes less.
 			const steep = 0.003 * clamp(800 / canvas.clientHeight, 1, 1.7);
-			hand.tilt = clamp(hand.tilt + dy * steep, ...o.tilts);
-			const gap = Math.max(8, e.timeStamp - lastMove);
+			const tilt = clamp(hand.tilt + dy * steep, ...o.tilts);
+			made.tilt += tilt - hand.tilt;
+			hand.tilt = tilt;
 			glide = glide * 0.6 + clamp((by / gap) * 1000, -7, 7) * 0.4;
 		} else {
 			const other = [...fingers].find(([id]) => id !== e.pointerId)![1];
 			const was = Math.hypot(f.x - other.x, f.y - other.y);
 			const is = Math.hypot(e.clientX - other.x, e.clientY - other.y);
 			o.slide(dx / 2, dy / 2);
+			made.move += Math.hypot(dx, dy) / 2;
 			if (was > 10) zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, is / was);
 		}
 		lastMove = e.timeStamp;
@@ -102,11 +142,20 @@ export function createControls(o: Options) {
 	const release = (e: PointerEvent) => {
 		if (!fingers.delete(e.pointerId)) return;
 		if (!fingers.size) stage.classList.remove('pulling');
-		if (e.timeStamp - lastMove > 80 || o.calm) glide = 0;
+		if (e.timeStamp - lastMove > 80 || o.calm) halt();
 		if (e.type === 'pointerup' && !moved && !e.button && e.target === canvas) {
-			o.onTap(e);
+			const { clientX: x, clientY: y, timeStamp: time } = e;
+			if (time - tap.time < DOUBLE.wait && Math.hypot(x - tap.x, y - tap.y) < DOUBLE.near) {
+				tap.time = -Infinity;
+				zoomAt(x, y, CLOSER);
+			} else {
+				Object.assign(tap, { time, x, y });
+				const act = o.onTap(e);
+				if (act) tap.timer = window.setTimeout(act, DOUBLE.wait);
+			}
 		}
 		if (moved && !fingers.size) o.onLetGo();
+		if (!fingers.size) report();
 		o.wake(2500);
 	};
 	stage.addEventListener('pointerup', release);
@@ -130,6 +179,8 @@ export function createControls(o: Options) {
 		(e) => {
 			e.preventDefault();
 			zoomAt(e.clientX, e.clientY, Math.exp(-clamp(e.deltaY, -60, 60) * 0.005));
+			// A wheel has no end to wait for.
+			if (Math.abs(made.zoom) > ENOUGH.zoom && !fingers.size) report();
 			o.wake();
 		},
 		{ passive: false }
@@ -149,11 +200,22 @@ export function createControls(o: Options) {
 		get gliding() {
 			return gliding();
 		},
-		/** Turns on for `dt` seconds after a swipe. */
+		get drifting() {
+			return drifting();
+		},
+		/** Turns or moves on for `dt` seconds after a swipe. */
 		coast(dt: number) {
-			if (fingers.size || !gliding()) return;
-			hand.turn += glide * dt;
-			glide *= Math.exp(-dt * 3.2);
+			if (fingers.size) return;
+			const slower = Math.exp(-dt * DRAG);
+			if (gliding()) {
+				hand.turn += glide * dt;
+				glide *= slower;
+			}
+			if (drifting()) {
+				o.slide(drift.x * dt, drift.y * dt);
+				drift.x *= slower;
+				drift.y *= slower;
+			}
 		},
 		/** Zooms on what is in the middle of the view. */
 		zoom(by: number) {
@@ -161,12 +223,11 @@ export function createControls(o: Options) {
 			const box = canvas.getBoundingClientRect();
 			zoomAt(box.left + cx, box.top + cy, by);
 		},
-		/** Stops the turning that goes on after a swipe. */
-		halt() {
-			glide = 0;
-		},
+		/** Stops what goes on after a swipe. */
+		halt,
 		reset() {
-			glide = 0;
+			halt();
+			clearTimeout(tap.timer);
 			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 });
 		}
 	};

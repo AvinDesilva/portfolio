@@ -264,6 +264,7 @@ article h3 {
 #stage,
 #steer,
 #grab,
+#tour,
 #dice,
 #mood {
 	display: none;
@@ -704,6 +705,194 @@ section h2 + p {
 	}
 	.inside #steer #flat {
 		order: -1;
+	}
+}
+/* On the first visit: a see-through hand in the corner shows each gesture, and everything else is darkened. */
+.live.risen.touring:not(.inside) #tour {
+	position: fixed;
+	z-index: 2;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	justify-content: flex-end;
+	padding: 0 20px max(74px, calc(env(safe-area-inset-bottom, 0px) + 62px));
+	background: rgb(1 6 14 / 0.62);
+	/* Gestures go through to the islands. */
+	pointer-events: none;
+	transition: background 0.35s;
+	animation: dim 0.6s;
+}
+#tour.trying {
+	background: rgb(1 6 14 / 0.25) !important;
+}
+#tour ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+#tour li {
+	display: none;
+	width: 240px;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	transition: opacity 0.3s;
+}
+#tour li.now {
+	display: flex;
+	animation: dim 0.4s;
+}
+#tour.did li {
+	opacity: 0;
+	transition-delay: 0.35s;
+}
+#tour p {
+	font-size: 1.2rem;
+	font-weight: 650;
+	line-height: 1.25;
+	text-align: center;
+	text-shadow: 0 0 8px var(--sky);
+}
+#tour .hand {
+	width: 132px;
+	overflow: visible;
+	fill: rgb(255 255 255 / 0.32);
+	stroke: rgb(255 255 255 / 0.92);
+	stroke-width: 0.9;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#tour .crease {
+	fill: none;
+}
+/* Where the finger touches */
+#tour circle {
+	fill: rgb(255 255 255 / 0.28);
+	stroke: none;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+#tour button {
+	min-height: 44px;
+	margin-right: 85px;
+	padding: 8px 16px;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font: inherit;
+	font-weight: 650;
+	text-decoration: underline;
+	cursor: pointer;
+	pointer-events: auto;
+}
+#tour:has(li:last-child.now) button {
+	visibility: hidden;
+}
+@media (pointer: coarse) {
+	#tour .by-mouse {
+		display: none;
+	}
+}
+@media not (pointer: coarse) {
+	#tour .by-touch {
+		display: none;
+	}
+}
+@keyframes dim {
+	from {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	#tour circle {
+		animation: press 2.2s ease-in-out infinite;
+	}
+	#tour [data-gesture='turn'] .hand {
+		animation: swipe-across 2.2s ease-in-out infinite;
+	}
+	#tour [data-gesture='tilt'] .hand {
+		animation: swipe-up 2.2s ease-in-out infinite;
+	}
+	#tour [data-gesture='move'] .hand {
+		animation: pull-along 2.2s ease-in-out infinite;
+	}
+	#tour [data-gesture='zoom'] .hand {
+		animation: tap-twice 2.2s ease-in-out infinite;
+	}
+	#tour [data-gesture='zoom'] circle {
+		animation: ring-twice 2.2s ease-in-out infinite;
+	}
+	/* Down on the glass, along it, and up again */
+	@keyframes swipe-across {
+		0%,
+		15% {
+			transform: translateX(46px);
+		}
+		75%,
+		100% {
+			transform: translateX(-46px);
+		}
+	}
+	@keyframes swipe-up {
+		0%,
+		15% {
+			transform: translateY(20px);
+		}
+		75%,
+		100% {
+			transform: translateY(-46px);
+		}
+	}
+	@keyframes pull-along {
+		0%,
+		15% {
+			transform: translate(36px, 10px);
+		}
+		75%,
+		100% {
+			transform: translate(-36px, -26px);
+		}
+	}
+	@keyframes press {
+		0%,
+		100% {
+			opacity: 0;
+			transform: scale(1.7);
+		}
+		15%,
+		75% {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	@keyframes tap-twice {
+		0%,
+		20%,
+		36%,
+		54%,
+		100% {
+			transform: none;
+		}
+		28%,
+		44% {
+			transform: translateY(6px) scale(0.9);
+		}
+	}
+	@keyframes ring-twice {
+		0%,
+		24%,
+		37%,
+		62%,
+		100% {
+			opacity: 0;
+			transform: scale(2);
+		}
+		28%,
+		44% {
+			opacity: 1;
+			transform: none;
+		}
 	}
 }
 /* Nothing slides or fades while the page is still being set up. */
