@@ -12,7 +12,10 @@ export interface Mood {
 	sunPower: number;
 	fill: string;
 	fillPower: number;
+	/** How bright the lamps are, the colour of the light they cast, and the colour of lanterns and fireflies themselves. */
 	lamps: number;
+	lamp: string;
+	bulb: string;
 }
 
 /** Each roll of the dice moves on to the next of these. */
@@ -27,7 +30,9 @@ export const moods: Mood[] = [
 		sunPower: 1.75,
 		fill: '#a9cdf0',
 		fillPower: 1.25,
-		lamps: 24
+		lamps: 24,
+		lamp: '#ffb870',
+		bulb: '#ffd27a'
 	},
 	{
 		name: 'Orchid',
@@ -39,7 +44,9 @@ export const moods: Mood[] = [
 		sunPower: 1.8,
 		fill: '#c9b3f2',
 		fillPower: 1.25,
-		lamps: 24
+		lamps: 24,
+		lamp: '#ff86d2',
+		bulb: '#ffb0e4'
 	},
 	{
 		name: 'Rainforest',
@@ -51,7 +58,9 @@ export const moods: Mood[] = [
 		sunPower: 1.8,
 		fill: '#b5e3c4',
 		fillPower: 1.25,
-		lamps: 20
+		lamps: 20,
+		lamp: '#c4ee62',
+		bulb: '#dcf98c'
 	},
 	{
 		name: 'Ember',
@@ -63,7 +72,9 @@ export const moods: Mood[] = [
 		sunPower: 1.9,
 		fill: '#f0b3b0',
 		fillPower: 1.2,
-		lamps: 26
+		lamps: 26,
+		lamp: '#ff7448',
+		bulb: '#ff9a6b'
 	},
 	{
 		name: 'Daybreak',
@@ -75,6 +86,8 @@ export const moods: Mood[] = [
 		sunPower: 2.6,
 		fill: '#cdeaf2',
 		fillPower: 1.7,
-		lamps: 6
+		lamps: 6,
+		lamp: '#8cecf2',
+		bulb: '#c4fbff'
 	}
 ];

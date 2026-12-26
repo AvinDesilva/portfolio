@@ -14,6 +14,13 @@ import {
 import { Batch, ink } from './kit';
 import { Creature, Crowd, Troop } from './crowd';
 import { Monkey } from './monkey';
+import { smooth } from './ease';
+
+/** The glass ball, seen from the monkey's body: where it hangs from straight arms, and where bent arms shake it. */
+const LOW = new Vector3(0, -0.48, 0.35);
+const UP = new Vector3(0, -0.14, 0.55);
+/** How far each hand is from the middle of the ball. */
+const HOLD = 0.53;
 
 const pips: [number, number][][] = [
 	[[0, 0]],
@@ -74,7 +81,7 @@ function die(color: string, dot: string) {
 /** The macaw that flies in the corner with a monkey, who holds a glass ball with the dice in it. */
 export function createRider() {
 	const scene = new Scene();
-	const camera = new OrthographicCamera(-1.95, 1.95, 2.1, -1.8, 0.1, 40);
+	const camera = new OrthographicCamera(-1.95, 1.95, 2.05, -1.85, 0.1, 40);
 	camera.position.set(9, 6.5, 9);
 	camera.lookAt(0, 0, 0);
 	const sun = new DirectionalLight('#fff3dc', 2.4);
@@ -127,8 +134,7 @@ export function createRider() {
 
 	const monkey = new Monkey(crew, { fur: '#7a4a2c', bib: ink.navy, top: ink.gold });
 	monkey.root.position.set(0, -1.32, 0.05);
-	monkey.work(0, -0.95, -0.65, 0.35);
-	monkey.work(1, -0.95, -0.65, -0.35);
+	const held = new Vector3();
 	monkey.look(0.9, 0, 0.5);
 
 	const ball = new Group();
@@ -142,24 +148,29 @@ export function createRider() {
 			to: new Quaternion().setFromAxisAngle(new Vector3(0.3, 1, 0.2).normalize(), 0.5 + i)
 		};
 	});
-	const glass = new Mesh(
-		new SphereGeometry(0.58, 28, 20),
-		new MeshLambertMaterial({
-			color: '#c9f6ff',
-			transparent: true,
-			opacity: 0.34,
-			depthWrite: false
-		})
-	);
+	const clear = new MeshLambertMaterial({
+		color: '#c9f6ff',
+		transparent: true,
+		depthWrite: false
+	});
+	// Clear where you look straight through it. Only the rim shows, as on a real glass ball.
+	clear.onBeforeCompile = (shader) => {
+		shader.fragmentShader = shader.fragmentShader.replace(
+			'#include <opaque_fragment>',
+			`#include <opaque_fragment>
+			gl_FragColor.a = 0.05 + 0.5 * pow(1.0 - abs(normal.z), 2.5);`
+		);
+	};
+	const glass = new Mesh(new SphereGeometry(0.58, 40, 28), clear);
 	const shine = new Mesh(
 		new SphereGeometry(0.075, 12, 8),
-		new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false })
+		new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false })
 	);
 	// Up and to the left, as the camera sees it
 	shine.position.set(0.05, 0.4, 0.42);
 	const aura = new Mesh(
 		new SphereGeometry(0.66, 20, 14),
-		new MeshBasicMaterial({ color: '#8df0ff', transparent: true, opacity: 0.1, depthWrite: false })
+		new MeshBasicMaterial({ color: '#8df0ff', transparent: true, opacity: 0.03, depthWrite: false })
 	);
 	ball.add(glass, shine, aura);
 	scene.add(ball, crowd.build(new MeshLambertMaterial()));
@@ -193,7 +204,7 @@ export function createRider() {
 				outer.rotation.z = s * (-0.1 + Math.sin(beat - 0.9) * 0.55);
 			}
 			const lift = -flap * 0.05;
-			flock.position.set(0, lift + 0.3, 0);
+			flock.position.set(0, lift + 0.4, 0);
 			flock.rotation.set(
 				0,
 				0.74 + Math.sin(t * 0.6) * 0.12,
@@ -202,13 +213,23 @@ export function createRider() {
 			bird.position.set(0, 0.74, -0.05);
 			monkey.root.rotation.x = 0.06 + Math.sin(t * 1.6) * 0.033;
 			for (const s of [0, 1] as const) {
-				monkey.hips[s].rotation.x = -0.35 + Math.sin(t * 2.2 + s * 2.6) * 0.2;
-				monkey.knees[s].rotation.x = 0.6 + Math.sin(t * 2.2 + s * 2.6 + 1) * 0.17;
+				// Trailing behind, clear of the ball
+				monkey.hips[s].rotation.x = 1.15 + Math.sin(t * 2.2 + s * 2.6) * 0.15;
+				monkey.knees[s].rotation.x = 0.5 + Math.sin(t * 2.2 + s * 2.6 + 1) * 0.17;
 			}
 			monkey.head.rotation.set(0.12, Math.sin(t * 0.8) * 0.14, 0);
+			// The arms bend to bring the ball up, shake it, and let it down again.
+			const bent = smooth(Math.min(1, toss * 5, shake * 3));
+			held.lerpVectors(LOW, UP, bent);
+			held.x += Math.sin(t * 23) * 0.09 * bent;
+			held.y += Math.sin(t * 31) * 0.07 * bent;
+			for (const s of [0, 1] as const) {
+				const out = s ? 1 : -1;
+				monkey.grab(s, held.x + out * HOLD, held.y, held.z, [out, 0, -0.4]);
+			}
 			crowd.update(t, 1, camera);
 
-			ball.position.set(0, -0.54, 0.74).applyEuler(flock.rotation).add(flock.position);
+			monkey.body.localToWorld(ball.position.copy(held));
 			dice.forEach((d, i) => {
 				const spin = t * (5 + i) + i * 2.4;
 				const a = 2.4 * i + 0.5;
@@ -226,8 +247,8 @@ export function createRider() {
 				d.mesh.rotateX(shake * shake * 20);
 				d.mesh.rotateY(shake * shake * 14);
 			});
-			aura.material.opacity = 0.1 + shake * 0.35;
-			aura.scale.setScalar(1 + shake * 0.35);
+			aura.material.opacity = 0.03 + shake * 0.15;
+			aura.scale.setScalar(1 + shake * 0.12);
 		}
 	};
 }

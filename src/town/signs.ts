@@ -6,7 +6,7 @@ import {
 	PlaneGeometry,
 	SRGBColorSpace
 } from 'three';
-import { ink, seeded, type Batch } from './kit';
+import { ink, LIT, seeded, type Batch } from './kit';
 
 const WIDE = 5.6;
 const TALL = 1.6;
@@ -80,7 +80,7 @@ export function hangSigns(
 				const end = s * (WIDE / 2 + 0.42);
 				b.box(0.5, 0.07, 0.07, ink.woodDark, s * (WIDE / 2 + 0.26), foot + TALL - 0.2, 0.05);
 				b.cyl(0.05, 0.2, 0.12, ink.bamboo, end, foot + TALL - 0.42, 0.05, 8);
-				glow.cyl(0.14, 0.11, 0.28, '#ffd27a', end, foot + TALL - 0.7, 0.05, 8);
+				glow.cyl(0.14, 0.11, 0.28, LIT, end, foot + TALL - 0.7, 0.05, 8);
 				b.cyl(0.14, 0.14, 0.04, ink.bamboo, end, foot + TALL - 0.74, 0.05, 8);
 			}
 		});

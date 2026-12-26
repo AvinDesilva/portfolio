@@ -313,11 +313,12 @@ export class Crowd {
 		for (const one of this.troops) one.life?.startle(t);
 	}
 
-	build(material: Material) {
+	/** `spark` is for small things that shine. */
+	build(material: Material, spark: Material = new MeshBasicMaterial()) {
 		const out = new Group();
 		const special: Partial<Record<Part, Material>> = {
 			shade: new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false }),
-			spark: new MeshBasicMaterial()
+			spark
 		};
 		for (const part of Object.keys(shapes) as Part[]) {
 			const count = this.troops.reduce((n, t) => n + t.hung.filter(([p]) => p === part).length, 0);

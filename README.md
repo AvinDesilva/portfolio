@@ -77,6 +77,9 @@ so the page still answers while it opens. Nothing moves by itself when the visit
 3. Add a `<section>` with the same id to `<main>` in `index.html`, and a link to it in the `<nav>`.
 4. Run `npm run budget`.
 
+Paint lanterns and lampshades `LIT` from `src/town/kit.ts` in the `glow` batch, so they take the lamp colour of each
+colour scheme in `src/town/moods.ts`. Fire and screens keep a colour of their own.
+
 Signs, clicks, camera, lamp, shadows, fireflies and the rise from the clouds follow by themselves.
 
 ## Adding an animal
