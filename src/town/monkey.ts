@@ -104,10 +104,12 @@ export interface Stance {
 	drowsy: number;
 }
 
-/** One monkey: joints that can be turned, with shapes hung on them. */
-/** Where a hand goes that is taken in, seen from the body. */
-export const tucked = (side: 0 | 1): Size => [side ? 0.1 : -0.1, 0.27, 0.25];
+/** Where a hand goes that is taken in, seen from the body: in front of the shirt and below the chin. */
+const tucked = (side: 0 | 1): Size => [side ? 0.1 : -0.1, 0.27, 0.25];
+/** How much further out it goes round the shirt on the way there. */
+const ROUND = 0.12;
 
+/** One monkey: joints that can be turned, with shapes hung on them. */
 export class Monkey extends Creature {
 	size = SIZE;
 	body = new Object3D();
@@ -662,9 +664,18 @@ export class Monkey extends Creature {
 		this.keep();
 		for (const s of [0, 1] as const) {
 			const out = s ? 1 : -1;
-			this.grab(s, ...tucked(s), [out * (0.15 + aside * 0.6), -1, -0.4 * (1 - aside)]);
+			// Round the shirt, not straight through it
+			const from = point
+				.set(0, -ARM, 0)
+				.applyQuaternion(this.elbows[s].quaternion)
+				.add(aim.set(0, -ARM, 0))
+				.applyQuaternion(this.arms[s].quaternion)
+				.add(this.arms[s].position);
+			from.lerp(aim.set(...tucked(s)), k);
+			from.z += Math.sin(k * Math.PI) * ROUND;
+			this.grab(s, from.x, from.y, from.z, [out * (0.15 + aside * 0.6), -1, -0.4 * (1 - aside)]);
 		}
-		this.mix(k);
+		this.mix(Math.min(1, k * 1.6));
 		return this;
 	}
 

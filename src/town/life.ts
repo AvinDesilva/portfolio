@@ -6,7 +6,7 @@ import type { Item, Lying } from './items';
 import { seeded } from './kit';
 import { climbing, descending, downAt, holdAt, type Hold, type Hop } from './ladder';
 import { floorAt, ground, loads, onBridge, STEP } from './map';
-import { PACE, SIZE, tucked, type Monkey, type Stance } from './monkey';
+import { PACE, SIZE, type Monkey, type Stance } from './monkey';
 import type { Room } from './room';
 import { leap, Trails, type Climb, type Need, type Spot, type Trail } from './spots';
 import { Gift, Talk, type Meeting } from './talk';
@@ -917,7 +917,11 @@ class Resident {
 			const { bite, chew } = eating(t - meal);
 			who.head.rotation.x += 0.12 - bite * 0.05;
 			who.look(Math.max(smooth((bite - 0.35) / 0.4) * 0.9, chew * 0.35), 0, 0.5);
-		} else if (errand && !talk) who.head.rotation.set(0.2, 0.35, 0);
+		} else if (errand && !talk) {
+			// Looks down at it, but keeps its chin off something it holds up high
+			const chin = holds ? smooth((y - 0.02) / 0.2) : 0;
+			who.head.rotation.set(0.2 - chin * 0.35, 0.35, 0);
+		}
 		who.ease(before, smooth(grip.much));
 	}
 
@@ -959,8 +963,8 @@ class Resident {
 }
 
 const hand = new Vector3();
-/** Where the left hand carries something with little room. */
-const CLOSE = new Vector3(...tucked(0));
+/** Where the left hand carries something with little room: close to the shirt, but clear of the chin. */
+const CLOSE = new Vector3(-0.13, -0.03, 0.39);
 
 /** Finds where a trip leads between things or others that leave little room, with the side to face there. */
 function narrows(trip: Trip, room: Room, others: Resident[]) {
