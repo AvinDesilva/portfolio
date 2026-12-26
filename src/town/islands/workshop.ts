@@ -23,7 +23,7 @@ import { Life } from '../life';
 import { loop, places } from '../map';
 import { KNEES_OUT, Monkey } from '../monkey';
 import type { Troop } from '../crowd';
-import { spell } from '../ease';
+import { smooth, spell } from '../ease';
 import { greatTree, potted } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
 import { toolbox } from '../props';
@@ -109,7 +109,10 @@ function landscape(b: Batch, glow: Batch) {
 			[3.1, 6.5, 2.2, 1.1],
 			[-3.8, 6.3, 2.4, 1],
 			[-0.6, 6.7, 1.7, 1.4],
-			[-2.9, -6.1, 1.2, 1]
+			[-2.9, -6.1, 1.2, 1],
+			[-1.2, -6.1, 1.6, 1.2],
+			// Close to the path
+			[-6.7, 3.4, 0.5, 0.6]
 		],
 		low: (x) => x > 4
 	});
@@ -303,10 +306,10 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	});
 	bench(
 		b,
-		2.45,
+		2.35,
 		-1.65,
 		0,
-		2.2,
+		2,
 		0.75,
 		() => {
 			for (let i = 0; i < 5; i++)
@@ -332,8 +335,8 @@ function furnish(room: Room, crew: Troop, life: Life) {
 					0.24 + (i % 2) * 0.07,
 					9
 				);
-			b.box(0.36, 0.05, 0.26, ink.red, 0.85, 0, 0.18, [0, 0.3, 0]);
-			b.box(0.3, 0.012, 0.22, ink.paper, 0.85, 0.05, 0.18, [0, 0.3, 0]);
+			b.box(0.36, 0.05, 0.26, ink.red, 0.76, 0, 0.18, [0, 0.3, 0]);
+			b.box(0.3, 0.012, 0.22, ink.paper, 0.76, 0.05, 0.18, [0, 0.3, 0]);
 		},
 		0.62
 	);
@@ -391,8 +394,8 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	// Odds and ends
 	barrel(b, 4.45, 3.4);
 	barrel(b, 3.8, 3.55);
-	crate(b, 4.4, -1.2, 0.6);
-	crate(b, 4.4, -1.2, 0.42, 0.79, 0.4);
+	crate(b, 4.42, 1.25, 0.6);
+	crate(b, 4.42, 1.25, 0.42, 0.79, 0.4);
 	tools.bucket(b, -1.75, 3.45, FLOOR);
 	for (const [x, z, r, y] of [
 		[-0.35, -0.02, 0.15, 0],
@@ -456,7 +459,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	const fetcher = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.paper });
 	const framer = new Monkey(crew, { fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
 	const snacker = new Monkey(crew, { fur: '#9a6a3e' });
-	snacker.place(4.4, y + 1.03, -1.2, 0.5).sit(0.2);
+	snacker.place(4.42, y + 1.03, 1.25, 0.5).sit(0.2);
 	snacker.snack();
 
 	const battleSpot = new Spot(crew, {
@@ -495,11 +498,11 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		}
 	});
 
-	const coin = new Tool(crew, 'hand', [2.95, y + 0.76, -1.42]);
+	const coin = new Tool(crew, 'hand', [2.75, y + 0.76, -1.42]);
 	crew.hang('disc', coin.node, ink.gold, [0.13, 0.05, 0.13], [0, -0.08, 0]);
 	const coinSpot = new Spot(crew, {
 		name: 'counting coins',
-		at: [2.75, y, -0.88],
+		at: [2.5, y, -0.88],
 		facing: Math.PI,
 		door: 'coins',
 		ask: 'byCoins',
@@ -592,6 +595,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'byHammering',
 		next: ['sorting the toolbox'],
 		fills: 'make',
+		tail: [0.2, -1, 0.8],
 		tool: hammer,
 		act(who, t) {
 			const beat = (t * 1.5) % 1;
@@ -720,10 +724,62 @@ function furnish(room: Room, crew: Troop, life: Life) {
 			who.look(0, 0, up * 0.6);
 		}
 	});
+	// Presses the buttons of the giant calculator, and the coins on its screen grow
+	const keys = new Object3D();
+	keys.position.set(3.75, y, -2.85);
+	keys.rotation.y = -0.25;
+	crew.node.add(keys);
+	const bars = [0, 1, 2, 3, 4].map((i) => {
+		const bar = crew.loose('spark', ink.navy);
+		keys.add(bar);
+		bar.rotation.x = -0.12;
+		bar.scale.y = 0.06 + i * 0.06;
+		return { bar, x: (i - 2) * 0.16, high: 0.2 + i * 0.2 };
+	});
+	let then = 0;
+	const PRESS = 0.95;
+	/** The button that comes `n`th, seen from the calculator. */
+	const button = (n: number, to: Vector3) => {
+		const [col, row] = [(n * 2) % 3, 1 + ((n * 5 + (n % 4)) % 3)];
+		return to.set(-0.36 + col * 0.24, 0.545 + row * 0.235, 0.36 - row * 0.028);
+	};
+	const [from, finger] = [new Vector3(), new Vector3()];
+	const calculatorSpot = new Spot(crew, {
+		name: 'pressing the buttons',
+		at: [3.73, y, -1.77],
+		facing: Math.PI - 0.25,
+		door: 'calculator',
+		next: ['counting coins', 'drawing desk'],
+		tail: [0.4, -0.5, 0.5],
+		mime: 'big',
+		fills: 'play',
+		act(who, t) {
+			const n = Math.floor(t / PRESS);
+			const u = t / PRESS - n;
+			// Moves to the next button first, and then presses it
+			button(n, from).lerp(button(n + 1, finger), smooth(u / 0.5));
+			const press = smooth((u - 0.5) / 0.15) * (1 - smooth((u - 0.72) / 0.2));
+			from.z += 0.12 * (1 - press);
+			who.body.rotation.x = 0.05;
+			who.body.updateWorldMatrix(true, false);
+			const { x, y, z } = who.body.worldToLocal(keys.localToWorld(from));
+			who.grab(1, x, y, z, [1, 0.1, -0.2]);
+			who.grab(0, -0.24, 0.1, 0.42);
+			// Looks up at what comes out
+			const up = spell(t, PRESS * 6, PRESS * 1.8);
+			who.head.rotation.set(0.08 - up * 0.2, 0.1 - up * 0.1, 0);
+			who.look(up * 0.4, 0, up * 0.8);
+			if (press > 0.5) {
+				const at = (n % 7) - 1;
+				bars.forEach((b, i) => (b.high = at < 0 ? 0.12 : i <= at ? 0.2 + i * 0.2 : b.high));
+			}
+		}
+	});
+
 	life
 		.add(player, battleSpot, [judgeSpot, coinSpot])
 		.add(judge, judgeSpot, [battleSpot, drawingSpot])
-		.add(counter, coinSpot, [pegSpot, battleSpot])
+		.add(counter, coinSpot, [pegSpot, calculatorSpot])
 		.add(planer, planingSpot, [hammeringSpot, drillSpot])
 		.add(carver, carvingSpot, [planingSpot, paintSpot])
 		.add(drafter, drawingSpot, [paintSpot, carvingSpot])
@@ -740,6 +796,13 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		snacker.reach(0, 0.3, -2.2);
 		snacker.knees[0].rotation.x = KNEES_OUT + Math.sin(t * 2) * 0.17;
 
+		const step = Math.min(0.1, Math.max(0, t - then));
+		then = t;
+		for (const { bar, x, high } of bars) {
+			const tall = bar.scale.y + (high * 0.3 - bar.scale.y) * (1 - Math.exp(-step * 6));
+			bar.scale.set(0.1, tall, 0.02);
+			bar.position.set(x, 1.53 + tall / 2, 0.105);
+		}
 		smoke.forEach((s, i) => {
 			const k = (t * 0.16 + i / 4) % 1;
 			s.position.set(-2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, -6.15);
@@ -831,6 +894,32 @@ function outdoors(crew: Troop, life: Life) {
 			who.look(press * 3, 0, 0.5);
 		}
 	});
+	// Holds its hands to the glow on the side of the forge
+	new Spot(crew, {
+		name: 'warming up at the forge',
+		at: [-1.55, 0, -6.15],
+		facing: -Math.PI / 2,
+		door: 'forge',
+		next: ['drawing desk', 'planing', 'sitting on the logs'],
+		tail: [0.5, -1, 1],
+		mime: 'sleep',
+		fills: 'rest',
+		act(who, t) {
+			// Rubs them together now and then
+			const rub = spell(t, 8, 2.6);
+			for (const s of [0, 1] as const) {
+				const side = s ? 1 : -1;
+				who.grab(
+					s,
+					side * (0.24 - rub * 0.14),
+					0.12 + rub * 0.08 + Math.sin(t * 1.3 + s) * 0.02,
+					0.5 - rub * 0.08 + rub * side * Math.sin(t * 9) * 0.05
+				);
+			}
+			who.head.rotation.set(0.1, Math.sin(t * 0.5) * 0.12, Math.sin(t * 0.37) * 0.06);
+			who.look(0.1, 0.45 * (1 - rub), 0.2 - rub * 0.3);
+		}
+	});
 	life.add(outside, grassSpot, [logs, cartSpot]);
 	// On the deck in the big tree
 	const lookout = new Monkey(crew, { fur: '#4a3226' });
@@ -904,7 +993,7 @@ const trail: Trail = {
 		// Where the spots are entered
 		battle: [-2.4, -0.07],
 		judge: [-0.45, -1.05],
-		coins: [2.75, -0.88],
+		coins: [2.5, -0.88],
 		planing: [-2.45, 1.18],
 		carving: [-3.3, 3],
 		drawing: [-3.5, 0.35],
@@ -917,10 +1006,14 @@ const trail: Trail = {
 		grass: [-0.8, 6.5],
 		logs: [-3.6, 5.2],
 		cart: [1.22, 6.45],
+		calculator: [3.73, -1.77],
+		byCalculator: [3.75, -1],
+		byForge: [-1.5, -4.95],
+		forge: [-1.55, -6.15],
 		// Where someone stands who asks for one
 		byBattle: [-3.3, -0.97],
 		byJudge: [-0.25, -2.15],
-		byCoins: [1.5, -0.95],
+		byCoins: [1.3, -0.95],
 		byPlaning: [-3.42, 1.3],
 		byCarving: [-2.2, 3.1],
 		byDrawing: [-3.5, -0.85],
@@ -940,7 +1033,8 @@ const trail: Trail = {
 		['eastRoom', 'besideBoards', 'toolbox'],
 		['east', 'bridgeOut'],
 		['bridgeBack', 'outSouthEast', 'south', 'logs', 'outSouthWest', 'outWest', 'west'],
-		['west', 'outNorthWest', 'north', 'outNorthEast', 'outEast', 'east'],
+		['forge', 'byForge'],
+		['west', 'outNorthWest', 'byForge', 'north', 'outNorthEast', 'outEast', 'east'],
 		['west', 'westGate'],
 		['south', 'cart', 'grass', 'byGrass', 'cart', 'byCart', 'byGrass', 'south'],
 		// Within the room
@@ -958,7 +1052,8 @@ const trail: Trail = {
 		['eastRoom', 'coins', 'byCoins', 'middle'],
 		['judge', 'byCoins', 'eastRoom'],
 		['between', 'judge'],
-		['coins', 'eastGate', 'hammering']
+		['coins', 'eastGate'],
+		['eastRoom', 'byCalculator', 'calculator']
 	]
 };
 

@@ -355,7 +355,7 @@ class Resident {
 			if (t < trip.walks) {
 				const k = Math.max(0, (t - trip.start) / HOP);
 				const land = trip.legs[0]?.at ?? trip.origin;
-				who.place(land.x, floorAt(land.x, land.z), land.z, land.facing);
+				who.place(land.x, this.floor(land.x, land.z), land.z, land.facing);
 				if (this.from) {
 					who.ease(this.from, smooth(k));
 					who.root.position.y += leap(this.from.at, land) * 4 * k * (1 - k);
@@ -371,7 +371,7 @@ class Resident {
 			who.head.rotation.x = -0.06;
 			who.ease(still, now.effort!);
 			who.head.rotation.y = this.ahead(t);
-			who.place(now.x, floorAt(now.x, now.z), now.z, now.facing);
+			who.place(now.x, this.floor(now.x, now.z), now.z, now.facing);
 			return;
 		}
 		if (!this.wants) return;
@@ -379,7 +379,7 @@ class Resident {
 		who
 			.stand()
 			.curl(...CARRY)
-			.place(x, floorAt(x, z), z, facing);
+			.place(x, this.floor(x, z), z, facing);
 		if (this.visits) return;
 		const since = t - this.asked;
 		// Waves once the other one looks
@@ -391,6 +391,10 @@ class Resident {
 		who.look(wave * 0.6, 0, this.refused ? -0.8 : 0.6);
 		// A sigh
 		if (this.refused) who.head.rotation.x = 0.22 * smooth((since - ANSWER - 0.5) * 2);
+	}
+
+	private floor(x: number, z: number) {
+		return this.who.troop.life!.floor(x, z);
 	}
 
 	/** Whether the one it asks says no. */
@@ -434,7 +438,7 @@ class Resident {
 							: talk.with.stays
 						: guest && t > guest.from + 0.2
 							? guest.at
-							: null;
+							: this.sees(t);
 		// Whoever stands at its work can turn round on its feet, once its arms are out of the way
 		const free = !spot?.job.rim || (spot.out < 0.05 && !trip);
 		const most = spot?.job.swivel ?? (spot && stands && free && (talk || guest) ? 1 : 0);
@@ -502,6 +506,30 @@ class Resident {
 		const answer = smooth(s * 5) * (1 - smooth((s - 0.6) * 4));
 		if (guest.no) rotation.y += Math.sin(s * 14) * 0.24 * answer;
 		else rotation.x += (0.5 - Math.cos(s * 14) * 0.5) * 0.3 * answer;
+	}
+
+	/** What it looks up at from its work, if it can see that without turning round. */
+	private sees(t: number) {
+		const { who, spot, trip, stays } = this;
+		if (!spot || spot.job.deaf || trip) return null;
+		const { residents, sight } = who.troop.life!;
+		// Not all at the same moment
+		const it = sight?.(t - (residents.indexOf(this) % 4) * 0.35);
+		if (!it) return null;
+		const turn = wrap(Math.atan2(it.x - stays.x, it.z - stays.z) - stays.facing);
+		return Math.abs(turn) < 1.3 ? it : null;
+	}
+
+	/** Looks up at the sky, `since` seconds after the light changed. */
+	wonder(since: number) {
+		const { who, talk, spot, trip } = this;
+		if (since < 0 || since > 4 || talk || trip || !spot || spot.job.deaf) return;
+		const s = since - (who.troop.life!.residents.indexOf(this) % 5) * 0.12;
+		const up = smooth(s * 2.5) * (1 - smooth((s - 1.7) * 1.6));
+		if (!up) return;
+		spot.mixed = true;
+		who.head.rotation.x += (-0.42 - who.head.rotation.x) * up;
+		who.look(up * 0.35, 0, up);
 	}
 
 	/** Moves the left hand to what it takes, gives, carries or eats. Comes after everything else. */
@@ -605,6 +633,12 @@ export class Life {
 	readonly residents: Resident[] = [];
 	/** Who else is there but never moves. Whoever is up on something needs less room. */
 	fixtures: (Place & { apart?: number })[] = [];
+	/** How high the ground is at a place. */
+	floor = floorAt;
+	/** Something further away that those who can see it look up at, while there is something to see. */
+	sight: ((t: number) => Place | null) | null = null;
+	/** When the light last changed. */
+	private changed = -Infinity;
 	private trails: Trails;
 	/** The walkers from other islands. */
 	private passers: Foresee = () => [];
@@ -628,6 +662,11 @@ export class Life {
 	/** Tells everyone here where the walkers from other islands will be. */
 	meet(foresee: Foresee) {
 		this.passers = foresee;
+	}
+
+	/** Everyone looks up for a moment, one a little after the other. */
+	startle(t: number) {
+		this.changed = t;
 	}
 
 	/** Lets a monkey live here. It starts at `spot`, and is there or at the spots it `likes` more often than elsewhere. */
@@ -795,7 +834,7 @@ export class Life {
 		if (!spot) return;
 		// Poses it as it stands now, which it takes its seat from
 		const { x, z, facing } = trip.at(trip.end, { x: 0, z: 0, facing: 0 });
-		one.who.stand().place(x, floorAt(x, z), z, facing);
+		one.who.stand().place(x, this.floor(x, z), z, facing);
 		spot.take(one.who, HOP, t);
 		one.past = [spot, ...one.past].slice(0, 3);
 		one.settled = t;
@@ -1179,6 +1218,7 @@ export class Life {
 			one.move(t);
 			one.turn(t);
 			one.hold(t);
+			one.wonder(t - this.changed);
 			if (one.meal !== null) one.holds!.left = eating(t - one.meal).left;
 		}
 		for (const item of this.items) item.move(t, lit);

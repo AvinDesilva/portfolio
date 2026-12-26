@@ -277,6 +277,11 @@ export class Crowd {
 		for (const one of this.troops) one.life?.meet(foresee);
 	}
 
+	/** Lets everyone notice that the light changes. */
+	startle(t: number) {
+		for (const one of this.troops) one.life?.startle(t);
+	}
+
 	build(material: Material) {
 		const out = new Group();
 		const special: Partial<Record<Part, Material>> = {
