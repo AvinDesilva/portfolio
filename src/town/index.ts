@@ -1,3 +1,4 @@
+import { Room } from './room';
 import {
 	AdditiveBlending,
 	AmbientLight,
@@ -321,6 +322,7 @@ export async function createTown(o: Options) {
 		const crew = crowd.add(new Troop(island.at, 12.5));
 		pin(crew.node.position, island.at);
 		const live = island.furnish(parts, crew);
+		crew.life!.room = new Room(parts.room, parts.land);
 		const flicker = fireflies(crew, i);
 		lives.push({ crew, life: crew.life, benches: island.benches });
 		crew.act = (t, lit) => {

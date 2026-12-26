@@ -6,7 +6,8 @@ import type { Item, Lying } from './items';
 import { seeded } from './kit';
 import { climbing, descending, downAt, holdAt, type Hold, type Hop } from './ladder';
 import { floorAt, ground, loads, onBridge, STEP } from './map';
-import { PACE, SIZE, type Monkey, type Stance } from './monkey';
+import { PACE, SIZE, tucked, type Monkey, type Stance } from './monkey';
+import type { Room } from './room';
 import { leap, Trails, type Climb, type Need, type Spot, type Trail } from './spots';
 import { Gift, Talk, type Meeting } from './talk';
 
@@ -84,8 +85,23 @@ const AROUND = 0.3;
 const APART = 0.92;
 /** The same for a walker from another island, who doesn't look out for anyone here. */
 const WIDE = 1.25;
+/** With less room than this from side to side a monkey goes sideways, and how far it looks to both sides for that. */
+const NARROW = 1.1;
+const SIDES = 0.9;
+/** How much of that someone beside it takes, from the middle on. */
+const BROAD = 0.4;
+/** Seconds to turn sideways or back, and the shortest time to walk straight on in between. */
+const ASIDE = 0.6;
+const STRAIGHT = 1.6;
+/** Closer than this to something solid the arms start to go in, and from here on they are in. */
+const SNUG = { from: 0.85, to: 0.62 };
+/** How fast the head follows where it should look, and the most it turns in a second. */
+const HEAD = 11;
+const TURNS = 4.5;
 /** How a tail is carried on the way: up and close behind, so it brushes along nothing. */
 const CARRY: [up: number, low: number, high: number] = [0.6, -0.12, 0.12];
+/** How far a tail reaches from where it grows, and how much of that it can curl up. */
+const SWEEP = { long: 1.25, curl: 0.72 };
 const TAIL = { long: 1.15, room: 0.62 };
 /** From which difference in height on one is above another's head, or at least above its body and needs less room. */
 const OVER = { head: 1.7, body: 0.55, apart: 0.72 };
@@ -455,6 +471,15 @@ class Resident {
 	private gaze = { body: 0, head: 0, much: 0, low: 0, t: 0, steps: 0 };
 	readonly still: Stance;
 	private now: Place & Moving = { x: 0, z: 0, facing: 0 };
+	/** Where the head is turned, and how fast that changes, so it never snaps. */
+	private nod = { at: new Vector3(), speed: new Vector3(), was: new Vector3(), t: -Infinity };
+	/** When it goes sideways on this trip, and to which side it faces then. */
+	private narrow: { trip: Trip; parts: { from: number; to: number; side: number }[] } | null = null;
+	/** How far the arms are in, from 0 to 1, and how far it is turned sideways, as an angle. */
+	private snug = 0;
+	private aside = 0;
+	/** How far away the next one is. */
+	near = Infinity;
 
 	constructor(
 		readonly who: Monkey,
@@ -463,7 +488,10 @@ class Resident {
 	) {
 		this.lonely = rand();
 		this.needs = { rest: rand(), learn: rand(), make: rand(), play: rand() };
-		this.still = who.stand().stance();
+		this.still = who
+			.stand()
+			.curl(...CARRY)
+			.stance();
 	}
 
 	/** Where it will be at `t`, as far as is decided. */
@@ -497,6 +525,7 @@ class Resident {
 		const { who, trip, now, still } = this;
 		if (trip && t >= trip.start) {
 			who.stand();
+			this.squeeze(trip, t);
 			if (t < trip.walks) {
 				const k = Math.max(0, (t - trip.start) / HOP);
 				this.pause(trip, trip.walks);
@@ -511,29 +540,34 @@ class Resident {
 			this.from = null;
 			trip.at(t, now);
 			if (now.ladder) return this.climb(now.ladder);
-			who.stride(now.phase!);
+			who.stride(now.phase!, this.aside);
 			who.curl(...CARRY);
 			who.swing(0, now.phase!);
 			who.swing(1, now.phase!);
 			who.head.rotation.x = -0.06;
 			who.ease(still, now.effort!);
+			who.tuck(this.snug, Math.abs(Math.sin(this.aside)));
 			who.head.rotation.y = this.ahead(t);
-			who.place(now.x, now.y ?? this.floor(now.x, now.z), now.z, now.facing);
+			who.place(now.x, now.y ?? this.floor(now.x, now.z), now.z, now.facing + this.aside);
 			return;
 		}
-		if (!this.wants) return;
+		this.aside = 0;
 		const { x, z, facing } = this.stays;
+		this.tighten(t, this.wants ? this.closeness(x, z) : 0);
+		if (!this.wants) return;
 		who
 			.stand()
 			.curl(...CARRY)
+			.tuck(this.snug, 0)
 			.place(x, this.floor(x, z), z, facing);
 		if (this.visits) return;
 		const since = t - this.asked;
 		// Waves once the other one looks
 		const wave = smooth((since - 0.6) * 2.5) * (1 - smooth((since - ANSWER + 0.4) * 2.5));
 		if (wave > 0) {
+			const before = who.stance();
 			who.grab(1, 0.6 + Math.sin(t * 9) * 0.09, 0.62, 0.36, [1, -0.6, 0]);
-			who.ease({ ...still, at: who.root.position, facing }, wave);
+			who.ease(before, wave);
 		}
 		who.look(wave * 0.6, 0, this.refused ? -0.8 : 0.6);
 		// A sigh
@@ -545,7 +579,70 @@ class Resident {
 		const { who, now } = this;
 		trip.at(t, now);
 		if (now.ladder && !now.ladder.onto) return this.climb(now.ladder);
-		who.stand().place(now.x, now.y ?? this.floor(now.x, now.z), now.z, now.facing);
+		who
+			.stand()
+			.curl(...CARRY)
+			.tuck(this.snug, 0);
+		who.place(now.x, now.y ?? this.floor(now.x, now.z), now.z, now.facing);
+	}
+
+	/** Works out how far it has to turn sideways and take its arms in where it is at time `t` of a trip. */
+	private squeeze(trip: Trip, t: number) {
+		const { room, residents } = this.who.troop.life!;
+		this.aside = 0;
+		if (!room) return;
+		if (this.narrow?.trip !== trip) {
+			const others = residents.filter((o) => o !== this);
+			this.narrow = { trip, parts: narrows(trip, room, others) };
+		}
+		for (const { from, to, side } of this.narrow.parts)
+			this.aside += side * smooth((t - from) / ASIDE) * smooth((to - t) / ASIDE) * (Math.PI / 2);
+		const { x, z } = trip.at(Math.max(t, trip.walks), { x: 0, z: 0, facing: 0 });
+		this.tighten(t, Math.max(Math.abs(Math.sin(this.aside)), this.closeness(x, z)));
+	}
+
+	/** Takes the arms in or out bit by bit. */
+	private tighten(t: number, to: number) {
+		const step = t - this.nod.t;
+		const near = step < 0 || step > 0.3 ? 1 : 1 - Math.exp(-step * 7);
+		this.tight += (to - this.tight) * near;
+		this.snug += (this.tight - this.snug) * near;
+	}
+	private tight = 0;
+
+	/** How far the arms have to go in at a place, from 0 to 1, to keep off everything and everyone. */
+	private closeness(x: number, z: number) {
+		const { room } = this.who.troop.life!;
+		const close = Math.min(room ? room.gap(x, z) : Infinity, this.near - 0.35);
+		return smooth((SNUG.from - close) / (SNUG.from - SNUG.to));
+	}
+
+	/** Brings the head round to where it should look without ever jumping there. Comes after everything else. */
+	steady(t: number) {
+		const { nod, who } = this;
+		const { rotation } = who.head;
+		const step = t - nod.t;
+		nod.t = t;
+		nod.was.copy(nod.at);
+		hand.set(rotation.x, rotation.y, rotation.z);
+		if (step < 0 || step > 0.3) {
+			nod.at.copy(hand);
+			nod.speed.setScalar(0);
+			return;
+		}
+		// A spring that never swings past its goal
+		const away = nod.at.sub(hand);
+		const pull = nod.speed.addScaledVector(away, HEAD).multiplyScalar(step);
+		const left = Math.exp(-HEAD * step);
+		const speed = pull.clone().divideScalar(step || 1);
+		away.add(pull).multiplyScalar(left);
+		nod.speed.copy(speed).multiplyScalar(left).addScaledVector(away, -HEAD);
+		// Not faster than a head turns, however far it is
+		const gone = away.add(hand).sub(nod.was);
+		const most = TURNS * step;
+		if (gone.length() > most) nod.speed.copy(gone.setLength(most)).divideScalar(step || 1);
+		nod.at.copy(nod.was.add(gone));
+		rotation.set(nod.at.x, nod.at.y, nod.at.z);
 	}
 
 	/** Goes up or down a ladder, and pulls itself up over the edge at its end. */
@@ -564,6 +661,7 @@ class Resident {
 				.place(x, now.y!, z, facing);
 			who.ease(on, smooth(hop.flown / 0.6));
 			who.ease(still, now.effort!);
+			who.tuck(this.snug * (1 - now.effort!), 0);
 			who.place(x, now.y!, z, facing);
 			return;
 		}
@@ -591,6 +689,9 @@ class Resident {
 			who.mix(smooth(pull / 0.2) * (1 - smooth((pull - 0.45) / 0.35)));
 		}
 		who.ease(still, now.effort!);
+		// As it came, or will go on
+		const stands = Math.max(1 - now.effort!, smooth((pull - 0.5) / 0.5));
+		who.tuck(this.snug * stands, 0);
 		who.place(x, now.y!, z, facing);
 	}
 
@@ -611,7 +712,10 @@ class Resident {
 		this.where(t, now);
 		const [x, z] = [to.x - now.x, to.z - now.z];
 		// Something behind it can't be seen, so the head comes round with the body
-		const turn = Math.sin(wrap(Math.atan2(x, z) - now.facing)) * 0.8;
+		const turn =
+			Math.sin(wrap(Math.atan2(x, z) - now.facing)) * 0.8 * (1 - Math.abs(Math.sin(this.aside))) -
+			// Sideways it looks where it goes
+			Math.sin(this.aside) * 0.95;
 		return turn * smooth(Math.hypot(x, z) / 0.8) * smooth((trip.end - t) / 0.5);
 	}
 
@@ -623,7 +727,8 @@ class Resident {
 		gaze.t = t;
 		const { talk } = this;
 		if ((!spot && !talk) || (trip && t >= trip.start)) {
-			gaze.much = gaze.low = gaze.body = gaze.head = who.twist = 0;
+			gaze.much = gaze.low = gaze.body = gaze.head = 0;
+			who.untwist();
 			return;
 		}
 		const goal = next && (next.wants ?? next.spot);
@@ -662,7 +767,9 @@ class Resident {
 			gaze.head += (head - gaze.head) * near;
 		}
 		const before = gaze.body;
-		gaze.body += (turned - before) * (1 - Math.exp(-step * 3.5));
+		const quick = TURNS * 0.5 * step;
+		const comes = (turned - before) * (1 - Math.exp(-step * 3.5));
+		gaze.body += Math.max(-quick, Math.min(quick, comes));
 		gaze.much += ((to ? 1 : 0) - gaze.much) * near;
 		gaze.low = Math.max(
 			0,
@@ -709,9 +816,42 @@ class Resident {
 		if (!guest) return;
 		const s = t - guest.from - ANSWER;
 		const answer = smooth(s * 5) * (1 - smooth((s - 0.6) * 4));
-		if (guest.no) rotation.y += Math.sin(s * 14) * 0.24 * answer;
-		else rotation.x += (0.5 - Math.cos(s * 14) * 0.5) * 0.3 * answer;
+		if (guest.no) rotation.y += Math.sin(s * 14) * 0.5 * answer;
+		else rotation.x += (0.5 - Math.cos(s * 14) * 0.5) * 0.5 * answer;
 	}
+
+	/** Keeps the tail off everyone and everything: it trails behind on the way, and curls up where there is no room. */
+	trail(t: number, near: number, all: Place[], me: Place) {
+		const { who, trip, aside } = this;
+		const { room } = who.troop.life!;
+		if (!trip || t < trip.start || !room) return who.coil(1 - smooth((near - 1.1) / 0.5), null);
+		const back = who.root.rotation.y + Math.PI;
+		// From where it grows
+		const x = who.root.position.x + Math.sin(back) * 0.23;
+		const z = who.root.position.z + Math.cos(back) * 0.23;
+		let best = { worst: -Infinity, to: 0, long: 0 };
+		for (let k = -8; k <= 8; k++) {
+			const to = k * 0.23;
+			const [dx, dz] = [Math.sin(back + to), Math.cos(back + to)];
+			// How far it could stick out this way
+			let long = room.free(x, z, dx, dz, SWEEP.long, 0.1);
+			for (const o of all) {
+				if (o === me) continue;
+				const [ox, oz] = [o.x - x, o.z - z];
+				const ahead = ox * dx + oz * dz;
+				const beside = Math.abs(ox * dz - oz * dx);
+				if (ahead > 0 && beside < 0.5) long = Math.min(long, Math.max(0, ahead - 0.45));
+			}
+			const worst =
+				long * 2 - Math.abs(to + aside * 1.18) * 0.35 - Math.abs(to - this.swings) * 0.15;
+			if (worst > best.worst) best = { worst, to, long };
+		}
+		this.swings = best.to;
+		// Also takes it in while it swings over, or it would sweep over what is in between
+		const swings = Math.abs(best.to - who.tail.rotation.y);
+		who.coil(Math.min(1, Math.max((SWEEP.long - best.long) / SWEEP.curl, swings)), best.to);
+	}
+	private swings = 0;
 
 	/** What it looks up at from its work, if it can see that without turning round. */
 	private sees(t: number) {
@@ -765,7 +905,13 @@ class Resident {
 		const high = this.taken || (errand && spot?.job.rim) ? 1 : 0;
 		grip.high += (high - grip.high) * (grip.much ? 1 - Math.exp(-step * 5) : 1);
 		const up = grip.high;
-		who.grab(0, x, y, z, [-1 + up * 0.5, -0.5 + up * 1.5, -0.3 + up * 0.3]);
+		// And with little room it goes down
+		const down = this.snug * (1 - up);
+		who.grab(0, x, y, z, [
+			-1 + up * 0.5 + down * 0.85,
+			-0.5 + up * 1.5 - down * 0.5,
+			-0.3 + up * 0.3
+		]);
 		who.level(0);
 		if (meal !== null && holds) {
 			const { bite, chew } = eating(t - meal);
@@ -803,13 +949,66 @@ class Resident {
 			return seen(hand.set((stays.x + this.stays.x) / 2, y, (stays.z + this.stays.z) / 2));
 		}
 		if (!holds) return null;
-		if (meal === null) return hand.set(...CARRIED);
+		if (meal === null) {
+			hand.set(...CARRIED);
+			return hand.lerp(CLOSE, this.snug);
+		}
 		const { bite } = eating(t - meal);
 		return hand.set(-0.24 + bite * 0.22, 0.03 + bite * 0.11, 0.42 + bite * 0.02);
 	}
 }
 
 const hand = new Vector3();
+/** Where the left hand carries something with little room. */
+const CLOSE = new Vector3(...tucked(0));
+
+/** Finds where a trip leads between things or others that leave little room, with the side to face there. */
+function narrows(trip: Trip, room: Room, others: Resident[]) {
+	const parts: { from: number; to: number; side: number }[] = [];
+	const at: Place = { x: 0, z: 0, facing: 0 };
+	const there: Place = { x: 0, z: 0, facing: 0 };
+	for (let t = trip.walks; t < trip.end; t += 0.1) {
+		const { x, z, facing } = trip.at(t, at);
+		const [dx, dz] = [Math.cos(facing), -Math.sin(facing)];
+		let left = room.free(x, z, dx, dz, SIDES);
+		let right = room.free(x, z, -dx, -dz, SIDES);
+		for (const o of others) {
+			o.where(t, there);
+			const [ox, oz] = [there.x - x, there.z - z];
+			if (there.y !== undefined || Math.abs(ox * dz - oz * dx) > 0.5) continue;
+			const beside = ox * dx + oz * dz;
+			if (beside > 0) left = Math.min(left, beside - BROAD);
+			else right = Math.min(right, -beside - BROAD);
+		}
+		if (left + right > NARROW || at.y !== undefined) continue;
+		const last = parts[parts.length - 1];
+		if (last && t - last.to < STRAIGHT) {
+			last.to = t;
+			last.side += left - right;
+		} else parts.push({ from: t, to: t, side: left - right });
+	}
+	/** Which side to face for less of a turn from or to the way it faces at an end of the trip. */
+	const towards = (facing: number, t: number) =>
+		Math.sin(facing - trip.at(t, at).facing) < 0 ? -1 : 1;
+	const pick = ({ from, to, side }: (typeof parts)[number]) => {
+		// The front needs more room than the back
+		if (Math.abs(side) > ((to - from) / 0.1) * 0.12) return side;
+		return trip.end - to < STRAIGHT
+			? towards(trip.goal.facing, to)
+			: towards(trip.origin.facing, from);
+	};
+	// On a ladder it faces the rungs
+	const down = trip.legs.find(({ climb }) => climb && !climb.up);
+	const start = down ? down.from + down.long : trip.walks;
+	const end = trip.legs.find(({ climb }) => climb?.up)?.from ?? trip.end;
+	return parts
+		.map((part) => ({
+			side: pick(part) < 0 ? -1 : 1,
+			from: Math.max(start, part.from - ASIDE),
+			to: Math.min(end, part.to + ASIDE)
+		}))
+		.filter(({ from, to }) => to - from > 2 * ASIDE);
+}
 
 /** How someone eats a banana, `s` seconds after it began: how close it is to the mouth, and how much is left. */
 function eating(s: number) {
@@ -841,6 +1040,8 @@ export class Life {
 	readonly residents: Resident[] = [];
 	/** Who else is there but never moves. Whoever is up on something needs less room. */
 	fixtures: (Place & { apart?: number })[] = [];
+	/** How much room there is between things here. Only poses need it. */
+	room: Room | null = null;
 	/** How high the ground of the island is at a place. */
 	land = floorAt;
 	/** The life on all islands, in the order in which they decide. */
@@ -1599,6 +1800,7 @@ export class Life {
 			one.turn(t);
 			one.hold(t);
 			one.wonder(t - this.changed);
+			one.steady(t);
 			if (one.meal !== null) one.holds!.left = eating(t - one.meal).left;
 		}
 		for (const item of this.items) item.move(t, lit);
@@ -1606,14 +1808,17 @@ export class Life {
 			...[...residents, ...this.coming()].map((one) => ({ ...one.where(t, spare) })),
 			...this.passers(t).map((p) => ({ ...p, x: p.x - this.middle.x, z: p.z - this.middle.z }))
 		];
-		residents.forEach(({ who }, i) => {
+		residents.forEach((one, i) => {
+			const { who } = one;
 			const me = all[i];
+			one.near = Infinity;
 			let near = 2;
 			let side = 0;
 			const fold: [number, number] = [0, 0];
 			for (const o of all) {
 				if (o === me) continue;
 				const far = Math.hypot(o.x - me.x, o.z - me.z);
+				if (Math.abs((o.y ?? 0) - (me.y ?? 0)) < OVER.body) one.near = Math.min(one.near, far);
 				if (far > 2.4 || Math.abs((o.y ?? 0) - (me.y ?? 0)) > OVER.head) continue;
 				const right = (o.x - me.x) * Math.cos(me.facing) - (o.z - me.z) * Math.sin(me.facing);
 				const front = (o.x - me.x) * Math.sin(me.facing) + (o.z - me.z) * Math.cos(me.facing);
@@ -1631,6 +1836,7 @@ export class Life {
 				}
 			}
 			who.dodge(near < 2 ? side : null, fold);
+			one.trail(t, near, all, me);
 		});
 	}
 }

@@ -18,6 +18,13 @@ const WATCHED = 300;
 /** Furthest that a head may get from one picture to the next, and longest that a monkey may be bored, in seconds. */
 const LEAP = 0.14;
 const BORED = 420;
+/** Fastest that a head may turn, for each second. */
+const TURNS = 12;
+/** The same for a hand on the way. */
+const SWING = 12;
+/** How thick an arm is, and how much of the time the arms of someone who walks may touch something. */
+const ARM = 0.045;
+const BRUSH = 0.02;
 /** Furthest apart that two may stand to talk, how fast a hand may move meanwhile, and longest without any talk. */
 const TALK = { apart: 2.6, hand: 9, quiet: 420 };
 /** Furthest apart that two hands may be while something changes hands. */
@@ -115,8 +122,9 @@ try {
 	const { placeOf, touch } = await load('life');
 	const { travellers } = await load('walkers');
 	const { loads, onBridge } = await load('map');
+	const { Room } = await load('room');
 	const THREE = await vite.ssrLoadModule('three');
-	const { Color, Vector3 } = THREE;
+	const { Color, Quaternion, Vector3 } = THREE;
 	const network = trails();
 	const walk = travellers(new Troop());
 	const doors = [];
@@ -299,8 +307,10 @@ try {
 	const stages = islands.map((island) => {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 		const crew = new Troop(island.at, 10);
+		island.land(parts);
 		const live = island.furnish(parts, crew);
 		grow(crew);
+		crew.life.room = new Room(parts.room, parts.land);
 		crew.life.meet(walk.foresee);
 		for (const spot of crew.spots) {
 			const p = placeOf(spot);
@@ -315,6 +325,7 @@ try {
 			crew,
 			live,
 			life: crew.life,
+			firm: [...firm(parts.room, THREE), ...firm(parts.land, THREE)],
 			used: new Set(),
 			trips: new Set(),
 			talks: new Set(),
@@ -417,8 +428,11 @@ try {
 	};
 	const last = new Map();
 	const held = new Map();
+	const looked = new Map();
+	/** How often an arm of someone who walks was looked at, and how often it went through something. */
+	const arms = { seen: 0, through: 0 };
 	let t = 2;
-	for (; t < WATCHED; t += 1 / 30) {
+	for (let i = 0; t < WATCHED; t += 1 / 30, i++) {
 		watch(t);
 		loads.clear();
 		for (const { crew, life, live } of stages) {
@@ -428,7 +442,7 @@ try {
 			life.tread();
 			crew.node.updateMatrixWorld(true);
 		}
-		for (const { life } of stages)
+		for (const { island, life, firm } of stages)
 			for (const one of life.residents) {
 				const { who, talk } = one;
 				const name = names.get(one);
@@ -436,7 +450,26 @@ try {
 				const far = last.has(one) ? head.distanceTo(last.get(one)) : 0;
 				check(far < LEAP, `${name} jumps by ${far.toFixed(2)} at ${t.toFixed(1)}`);
 				last.set(one, head);
+				const turned = who.head.getWorldQuaternion(new Quaternion());
+				const quick = looked.has(one) ? looked.get(one).angleTo(turned) * 30 : 0;
+				check(quick < TURNS, `${name} snaps its head round at ${t.toFixed(1)}`);
+				looked.set(one, turned);
 				const now = who.hands.map((hand) => hand.getWorldPosition(new Vector3()));
+				if (i % 15 === 0 && one.trip && t > one.trip.walks) {
+					const feet = who.root.position;
+					const near = firm.filter((t) => t.box.distanceToPoint(feet) < 1.2);
+					const close = new Vector3();
+					for (const s of [0, 1]) {
+						const [elbow, hand] = [who.elbows[s], who.hands[s]].map((o) =>
+							o.getWorldPosition(new Vector3()).sub(island.at)
+						);
+						for (const p of [hand, hand.clone().lerp(elbow, 0.5), elbow]) {
+							arms.seen++;
+							const hit = (t) => t.closestPointToPoint(p, close).distanceTo(p) < ARM;
+							if (near.some((t) => t.box.distanceToPoint(p) < ARM && hit(t))) arms.through++;
+						}
+					}
+				}
 				const given = talk?.talk.item && t - talk.talk.from;
 				if (given > 3.4 && given < 4) {
 					const other = talk.with.who.hands[0].getWorldPosition(new Vector3());
@@ -452,9 +485,18 @@ try {
 					!talk || !fast || fast < TALK.hand,
 					`${name} swings a hand at ${fast?.toFixed(1)} a second at ${t.toFixed(1)}`
 				);
+				const walks = one.trip && t > one.trip.walks;
+				check(
+					!walks || !fast || fast < SWING,
+					`${name} snaps its arm at ${fast?.toFixed(1)} a second at ${t.toFixed(1)}`
+				);
 				held.set(one, now);
 			}
 	}
+	check(
+		arms.through < arms.seen * BRUSH,
+		`Arms go through things ${arms.through} of ${arms.seen} times`
+	);
 	for (; t < LIFE; t += 0.25) watch(t);
 	for (const { island, crew, used, gifts, visits, brought, quiet, bored } of stages) {
 		check(gifts.size, `${island.name}: nobody gives anything away`);

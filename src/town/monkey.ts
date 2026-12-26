@@ -37,6 +37,8 @@ const ANKLE = HIPS - LEG;
 const TAIL_UP = 0.5;
 /** How far the tail may swing to each side when nothing is in its way. */
 const ASIDE: [number, number] = [-1.4, 1.4];
+/** The most a tail turns in a second. */
+const WAG = 6;
 /** How far it sways by itself. */
 const SWAY = 0.25;
 /** Bend of the knees that keeps the feet clear of a stool. */
@@ -61,6 +63,7 @@ export const PACE = (4 * STEP * SIZE) / (Math.PI * 2);
 /** The length of arm that `work` is measured in. */
 const WORK = 0.35;
 const DOWN = new Vector3(0, -1, 0);
+const AHEAD = new Vector3(0, 0, 1);
 /** How low the hips are on a ladder, and how far it leans away from it. */
 const LOW = 0.2;
 const LEAN_BACK = -0.28;
@@ -102,6 +105,9 @@ export interface Stance {
 }
 
 /** One monkey: joints that can be turned, with shapes hung on them. */
+/** Where a hand goes that is taken in, seen from the body. */
+export const tucked = (side: 0 | 1): Size => [side ? 0.1 : -0.1, 0.27, 0.25];
+
 export class Monkey extends Creature {
 	size = SIZE;
 	body = new Object3D();
@@ -142,6 +148,13 @@ export class Monkey extends Creature {
 	/** How far the tail may swing to each side here. */
 	private range = ASIDE;
 	private folded = [0, 0];
+	/** Where the tail goes on the way, instead of swinging by itself. */
+	private trailing: number | null = null;
+	/** How far the tail is curled up, from 0 to 1, and how far it has got. */
+	private curled = 0;
+	private rolled = 0;
+	/** How much higher the tail goes for that. */
+	private lifted = 0;
 
 	constructor(troop: Troop, look: Look) {
 		super(troop);
@@ -274,12 +287,22 @@ export class Monkey extends Creature {
 			const near = 1 - Math.exp(-Math.max(0, Math.min(0.1, t - this.then)) * 5);
 			const [low, high] = this.range;
 			const still = Math.min(SWAY, (high - low) / 2);
-			const aside = Math.max(low + still, Math.min(high - still, this.dodging.tail));
-			this.swung += (aside - this.swung) * near;
+			const aside =
+				this.trailing ?? Math.max(low + still, Math.min(high - still, this.dodging.tail));
+			// Curls up faster than it opens
+			const quick = this.curled > this.rolled ? 1 - (1 - near) ** 3 : near;
+			this.rolled += (this.curled - this.rolled) * quick;
+			const { rolled } = this;
+			this.lifted += ((this.trailing === null ? 0 : rolled * 0.3) - this.lifted) * near;
+			this.tail.scale.set(1.15, 1.15 * (1 - rolled * 0.15), 1.15 * (1 - rolled * 0.6));
+			const swing = (aside - this.swung) * (this.trailing === null ? near : 1 - (1 - near) ** 2);
+			// On the way it may have to go all the way round to the other side
+			const most = Math.max(0, Math.min(0.1, t - this.then)) * WAG;
+			this.swung += Math.max(-most, Math.min(most, swing));
 			for (const k of [0, 1] as const)
 				this.folded[k] += (this.dodging.ears[k] - this.folded[k]) * near;
 			const sway = Math.sin(t * 1.6 + i * 1.7) * still * (1 - Math.abs(this.swung) * 0.6);
-			this.tail.rotation.y = Math.max(-1.8, Math.min(1.8, this.swung + sway - this.twist));
+			this.tail.rotation.y = Math.max(-1.85, Math.min(1.85, this.swung + sway - this.twist));
 			// A blink every few seconds, each monkey in its own time
 			const blink = 1 - Math.abs(((t + i * 1.44) % (3.7 + (i % 4) * 0.6)) - 0.1) / 0.1;
 			this.shut(Math.max(this.drowsy, blink));
@@ -402,9 +425,22 @@ export class Monkey extends Creature {
 		this.dodging.ears = ears;
 	}
 
+	/** From now on the way the body has turned is the way it faces, and the tail stays where it is. */
+	untwist() {
+		this.swung -= this.twist;
+		this.twist = 0;
+	}
+
+	/** Curls the tail up close, by `k` from 0 to 1. On the way it also keeps the tail turned `to` one side. */
+	coil(k: number, to: number | null) {
+		this.curled = k;
+		this.trailing = to;
+	}
+
 	/** Holds the tail `up` higher and swings it only between two angles, to keep it off what stands around. */
 	curl(up: number, low = ASIDE[0], high = ASIDE[1]) {
-		this.tail.rotation.x += up;
+		// Curled up on the way, it also goes higher
+		this.tail.rotation.x += up + this.lifted;
 		this.range = [low, high];
 		return this;
 	}
@@ -505,22 +541,26 @@ export class Monkey extends Creature {
 
 	/**
 	 * One moment of a walk. A foot on the ground goes back at an even speed, stays flat and carries the body,
-	 * while the other one is lifted forward.
+	 * while the other one is lifted forward. With the body turned `aside` from the way it goes, the feet go sideways.
 	 */
-	stride(phase: number) {
+	stride(phase: number, aside = 0) {
 		const height = HIPS - BOUNCE * Math.sin(phase) ** 2;
 		this.body.position.y = height;
 		for (const s of [0, 1] as const) {
 			const p = phase + s * Math.PI;
 			const { lift, along } = pacing(p);
 			// The knee bends as much as it takes to put the ankle there
-			const back = along * STEP;
-			const down = height - ANKLE - lift * 0.05;
+			const back = along * STEP * Math.cos(aside);
+			const out = along * STEP * Math.sin(aside);
+			const under = height - ANKLE - lift * 0.05;
+			const down = Math.hypot(under, out);
 			const lean = Math.atan2(back, down);
 			const bend = Math.acos(Math.min(1, Math.hypot(back, down) / LEG));
+			const tilt = Math.atan2(out, under);
 			this.hips[s].rotation.x = lean - bend;
+			this.hips[s].quaternion.premultiply(turned.setFromAxisAngle(AHEAD, tilt));
 			this.knees[s].rotation.x = bend * 2;
-			this.ankles[s].rotation.x = -lean - bend;
+			this.ankles[s].rotation.set(-lean - bend, 0, -tilt);
 		}
 		this.body.rotation.z = Math.sin(phase) * 0.022;
 	}
@@ -611,6 +651,21 @@ export class Monkey extends Creature {
 			.applyQuaternion(leaning);
 		this.grab(side, point.x, point.y, point.z);
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
+	}
+
+	/**
+	 * Takes the arms in where there is little room, as far as `k` goes from 0 to 1: the hands to the chest, and the
+	 * elbows down at the sides. Going sideways, by `aside` from 0 to 1, they point where it goes and comes from.
+	 */
+	tuck(k: number, aside: number) {
+		if (!k) return this;
+		this.keep();
+		for (const s of [0, 1] as const) {
+			const out = s ? 1 : -1;
+			this.grab(s, ...tucked(s), [out * (0.15 + aside * 0.6), -1, -0.4 * (1 - aside)]);
+		}
+		this.mix(k);
+		return this;
 	}
 
 	/** Upper arms down along the body, and the hands in front on the ground, as the arms are too long to hang. */
