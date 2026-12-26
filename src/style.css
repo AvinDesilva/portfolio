@@ -770,6 +770,22 @@ section h2 + p {
 #tour .crease {
 	fill: none;
 }
+/* The button or wheel of the mouse that is in use, and the key to hold */
+#tour .lit {
+	fill: rgb(255 255 255 / 0.8);
+	stroke: none;
+}
+#tour .key {
+	fill: rgb(255 255 255 / 0.32);
+	stroke: rgb(255 255 255 / 0.92);
+	stroke-width: 3;
+}
+#tour .key text {
+	stroke: none;
+}
+#tour .stay .hand {
+	transform: translate(var(--stay));
+}
 /* Two dots, and the track that joins them */
 #tour .track {
 	stroke: rgb(255 255 255 / 0.16);
@@ -871,20 +887,39 @@ section h2 + p {
 	#tour .second .burst {
 		animation: beat-burst-second 2.4s linear infinite;
 	}
-	#tour [data-gesture='zoom'] .hand {
+	#tour .quick .hand {
 		animation: beat-tap 2.4s linear infinite;
 	}
-	#tour [data-gesture='zoom'] .done {
+	#tour .quick .done {
 		animation: none;
 	}
-	#tour [data-gesture='zoom'] .second .ring {
+	#tour .quick .second .ring {
 		animation: beat-ring-quick 2.4s linear infinite;
 	}
-	#tour [data-gesture='zoom'] .second .dot {
+	#tour .quick .second .dot {
 		animation: beat-dot-quick 2.4s linear infinite;
 	}
-	#tour [data-gesture='zoom'] .second .burst {
+	#tour .quick .second .burst {
 		animation: beat-burst-quick 2.4s linear infinite;
+	}
+	#tour .stay .hand {
+		animation: none;
+	}
+	#tour .stay .lit {
+		animation: beat-wheel 0.6s linear infinite;
+	}
+	@keyframes beat-wheel {
+		from {
+			opacity: 0;
+			transform: translateY(2px);
+		}
+		40% {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+			transform: translateY(-3px);
+		}
 	}
 	/* The visitor did it: both dots are hit at once. */
 	#tour.did .beat .burst {

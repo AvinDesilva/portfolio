@@ -1,7 +1,7 @@
 import type { Gesture } from './town/controls';
 
 /** Where the browser remembers that a visitor has seen this. */
-const SEEN = 'seen-gesture-dots';
+const SEEN = 'seen-guide';
 const seen = () => {
 	try {
 		return !!localStorage.getItem(SEEN);
@@ -10,20 +10,39 @@ const seen = () => {
 	}
 };
 
-/** One finger up, or two. The drawing is 24 wide, and `tip` is where it touches. */
+/** What makes the gesture. `tip` is the point that rides along the track, and `size` is how much larger it is drawn. */
 const HANDS = {
 	one: {
 		tip: [8, 3.6],
+		size: 4.2,
 		skin: 'M6 14V4a2 2 0 0 1 4 0v5.2a2 2 0 0 1 4 .3a2 2 0 0 1 4 .5v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8z',
-		creases: 'M10 9.2V12M14 9.5V12M18 11v1.5'
+		creases: 'M10 9.2V12M14 9.5V12M18 11v1.5',
+		lit: ''
 	},
 	two: {
 		tip: [10, 3.6],
+		size: 4.2,
 		skin: 'M6 14V4a2 2 0 0 1 4 0a2 2 0 0 1 4 0v5.5a2 2 0 0 1 4 .5v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8z',
-		creases: 'M10 4v8M14 9.5V12M18 11v1.5'
+		creases: 'M10 4v8M14 9.5V12M18 11v1.5',
+		lit: ''
+	},
+	// A mouse with its left button held down
+	mouse: {
+		tip: [12, 4],
+		size: 3.3,
+		skin: 'M3 11a9 9 0 0 1 18 0v8a9 9 0 0 1-18 0z',
+		creases: 'M3 12h18M12 2v10',
+		lit: 'M12 2a9 9 0 0 0-9 9v1h9z'
+	},
+	// A mouse with its wheel turning
+	wheel: {
+		tip: [12, 4],
+		size: 3.3,
+		skin: 'M3 11a9 9 0 0 1 18 0v8a9 9 0 0 1-18 0z',
+		creases: '',
+		lit: 'M10.4 7.6a1.6 1.6 0 0 1 3.2 0v3a1.6 1.6 0 0 1-3.2 0z'
 	}
 };
-const HAND_SIZE = 4.2;
 
 interface Beat {
 	/** The two dots, in a picture of 240 by 190. */
@@ -32,23 +51,31 @@ interface Beat {
 	hand: keyof typeof HANDS;
 	/** How big the dots are. */
 	r: number;
-	/** Shown only for touch, or only for a mouse. */
-	only?: 'by-touch' | 'by-mouse';
+	/** Two quick taps instead of a slide. */
+	quick?: boolean;
+	/** Where the hand stays, if it doesn't ride along. */
+	stay?: [number, number];
+	/** A key to hold down. */
+	key?: string;
 }
 /** Each gesture as two joined dots, like a note in a rhythm game that you hold and slide. */
-const BEATS: Record<Gesture, Beat[]> = {
-	turn: [{ from: [180, 70], to: [46, 70], hand: 'one', r: 19 }],
-	tilt: [{ from: [104, 108], to: [104, 6], hand: 'one', r: 19 }],
+const TOUCH: Partial<Record<Gesture, Beat>> = {
+	turn: { from: [180, 70], to: [46, 70], hand: 'one', r: 19 },
+	tilt: { from: [104, 108], to: [104, 6], hand: 'one', r: 19 },
 	// Both taps land on nearly the same spot, so these two overlap.
-	zoom: [{ from: [96, 66], to: [120, 78], hand: 'one', r: 19 }],
-	move: [
-		{ from: [170, 92], to: [54, 34], hand: 'two', r: 25, only: 'by-touch' },
-		{ from: [170, 92], to: [54, 34], hand: 'one', r: 19, only: 'by-mouse' }
-	]
+	zoom: { from: [96, 66], to: [120, 78], hand: 'one', r: 19, quick: true },
+	move: { from: [170, 92], to: [54, 34], hand: 'two', r: 25 }
+};
+/** The same with a mouse. Dragging also tilts, so that has no step of its own. */
+const MOUSE: typeof TOUCH = {
+	turn: { from: [187, 70], to: [53, 70], hand: 'mouse', r: 19 },
+	zoom: { from: [80, 140], to: [80, 40], hand: 'wheel', r: 19, stay: [160, 58] },
+	move: { from: [182, 88], to: [66, 34], hand: 'mouse', r: 19, key: 'Shift' }
 };
 
-const draw = ({ from, to, hand, r, only }: Beat) => {
-	const { tip, skin, creases } = HANDS[hand];
+const px = (at: [number, number]) => at.map((n) => `${n}px`).join();
+const draw = ({ from, to, hand, r, quick, stay, key }: Beat) => {
+	const { tip, size, skin, creases, lit } = HANDS[hand];
 	const track = `M${from}L${to}`;
 	const dot = (which: string, [x, y]: [number, number], n: number) => `
 		<g class="${which}">
@@ -58,34 +85,39 @@ const draw = ({ from, to, hand, r, only }: Beat) => {
 			<text x="${x}" y="${y}" dy="0.36em">${n}</text>
 		</g>`;
 	return `
-		<svg class="beat ${only ?? ''}" viewBox="0 0 240 190" aria-hidden="true"
-			style="--from: ${from.map((n) => `${n}px`)}; --to: ${to.map((n) => `${n}px`)}">
+		<svg class="beat ${quick ? 'quick' : ''} ${stay ? 'stay' : ''}" viewBox="0 0 240 190" aria-hidden="true"
+			style="--from: ${px(from)}; --to: ${px(to)}; --stay: ${px(stay ?? from)}">
 			<path class="track" d="${track}" stroke-width="${r * 2}" />
 			<path class="line" d="${track}" />
 			<path class="done" d="${track}" pathLength="1" />
 			${dot('second', to, 2)}
 			${dot('first', from, 1)}
+			${key ? `<g class="key"><rect x="4" y="142" width="78" height="38" rx="8" /><text x="43" y="161" dy="0.36em">${key}</text></g>` : ''}
 			<g class="hand">
-				<g transform="scale(${HAND_SIZE}) translate(${-tip[0]} ${-tip[1]})">
+				<g transform="scale(${size}) translate(${-tip[0]} ${-tip[1]})">
 					<path d="${skin}" />
 					<path class="crease" d="${creases}" />
+					<path class="lit" d="${lit}" />
 				</g>
 			</g>
 		</svg>`;
 };
 
 /**
- * On the first visit, a see-through hand shows one gesture at a time over darkened islands, sliding between two dots. Each step waits until the
+ * On the first visit, a see-through hand, or a mouse on a computer, shows one gesture at a time over darkened islands, sliding between two dots. Each step waits until the
  * visitor has made its gesture. The steps are in index.html. `done` is called at the end, but not when it is skipped.
  */
 export function createTour(stage: HTMLElement, done: () => void) {
 	const root = document.documentElement;
 	const box = document.querySelector<HTMLElement>('#tour')!;
-	const steps = [...box.querySelectorAll<HTMLElement>('li')];
-	for (const step of steps) {
-		const beats = BEATS[step.dataset.gesture as Gesture];
-		if (beats) step.insertAdjacentHTML('afterbegin', beats.map(draw).join(''));
-	}
+	const beats = matchMedia('(pointer: coarse)').matches ? TOUCH : MOUSE;
+	const steps = [...box.querySelectorAll<HTMLElement>('li')].filter((step) => {
+		const what = step.dataset.gesture as Gesture | undefined;
+		const beat = what && beats[what];
+		if (beat) step.insertAdjacentHTML('afterbegin', draw(beat));
+		// The last step has no gesture.
+		return beat || !what;
+	});
 	let at = -1;
 	let timer = 0;
 
@@ -125,7 +157,9 @@ export function createTour(stage: HTMLElement, done: () => void) {
 		/** The visitor has just made this gesture. */
 		made(what: Gesture) {
 			const step = steps[at];
-			if (step?.dataset.gesture !== what || box.classList.contains('did')) return;
+			// With a mouse, one step stands for turning and tilting.
+			const asked = beats[what] ? what : 'turn';
+			if (step?.dataset.gesture !== asked || box.classList.contains('did')) return;
 			// Hidden while an island is open or everything is still rising
 			if (!box.offsetParent && getComputedStyle(box).display === 'none') return;
 			box.classList.add('did');
