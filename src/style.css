@@ -76,6 +76,15 @@ nav a:hover,
 nav a.near {
 	background: var(--orange);
 }
+.contact {
+	display: flex;
+	gap: 18px;
+	margin-top: 6px;
+	font-weight: 650;
+}
+.contact a {
+	padding: 6px 0;
+}
 main {
 	max-width: 46rem;
 	padding: 0 16px;

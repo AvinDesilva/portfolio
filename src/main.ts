@@ -43,7 +43,7 @@ async function open() {
 			if (narrow.matches)
 				return panel
 					? { top: 40, right: 8, bottom: panel.offsetHeight + 8, left: 8 }
-					: { top: 116, right: 0, bottom: 28, left: 0 };
+					: { top: 148, right: 0, bottom: 28, left: 0 };
 			return panel
 				? { top: 70, right: panel.offsetWidth + 16, bottom: 40, left: 16 }
 				: { top: 16, right: 16, bottom: 8, left: 16 };
