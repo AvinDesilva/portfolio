@@ -771,14 +771,14 @@ class Resident {
 		const comes = (turned - before) * (1 - Math.exp(-step * 3.5));
 		gaze.body += Math.max(-quick, Math.min(quick, comes));
 		gaze.much += ((to ? 1 : 0) - gaze.much) * near;
-		gaze.low = Math.max(
-			0,
-			Math.min(1, gaze.low + (talk || guest || this.busy ? step : -step) * 1.6)
-		);
-		// The arms go out again only once it has turned back to its work
+		// Arms go back to work only once it has turned back to it
 		const turnedAway = Math.abs(gaze.body) > 0.1;
-		if (spot) spot.back = turnedAway || (trip ? t > trip.start - CLEAR : !!talk || !!guest);
-		if (spot) spot.rest = talk || guest || this.busy || gaze.low ? 1 : 0;
+		const lowers = talk || guest || this.busy || turnedAway;
+		gaze.low = Math.max(0, Math.min(1, gaze.low + (lowers ? step : -step) * 1.6));
+		// They come back over a rim to talk or to eat
+		const stops = !!talk || !!guest || (this.busy && !this.errand);
+		if (spot) spot.back = turnedAway || (trip ? t > trip.start - CLEAR : stops);
+		if (spot) spot.rest = lowers || gaze.low ? 1 : 0;
 		if (gaze.much < 0.001 && !gaze.low) return;
 		if (spot) spot.mixed = true;
 		const { rotation } = who.head;
@@ -792,13 +792,17 @@ class Resident {
 			who.stride(gaze.steps);
 			who.ease(still, Math.min(0.8, speed));
 		}
-		if (gaze.low > 0.001 && stands && spot?.job.tool?.on === 'hand') {
-			// Lowers its hands and what it holds
+		const { tool, rim, desk } = spot?.job ?? {};
+		// Arms that come back over a rim are up to the spot, and a book stays where both hands hold it
+		if (gaze.low > 0.001 && spot && (tool ? tool.on === 'hand' : !rim)) {
+			// Lowers its hands and what it holds, instead of keeping them up at its work
 			const still = who.stance();
-			who.grab(0, -0.3, 0.02, 0.4);
-			who.grab(1, 0.3, 0.02, 0.4);
-			// Its tip up, not at the other one
-			who.level(1).multiply(TIPPED);
+			if (stands) {
+				who.grab(0, -0.3, 0.02, 0.4);
+				who.grab(1, 0.3, 0.02, 0.4);
+				// Its tip up, not at the other one
+				if (tool) who.level(1).multiply(TIPPED);
+			} else if (tool && !desk) who.grab(1, 0.3, 0.02, 0.4);
 			who.ease(still, smooth(gaze.low));
 		}
 		rotation.y += (gaze.head - rotation.y) * gaze.much;
