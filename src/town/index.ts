@@ -23,9 +23,12 @@ import {
 import { createControls, type Gesture } from './controls';
 import { Crowd, Troop } from './crowd';
 import {
+	front,
+	frontWide,
 	islands,
 	level,
 	neighbours,
+	opened,
 	overview,
 	tall,
 	upright,
@@ -98,6 +101,17 @@ const STAGGER = 7;
 /** How much of that a screen of this shape gets: none when it is less than 1.5 times as high as wide. */
 const staggerFor = (width: number, height: number) =>
 	STAGGER * clamp((height / width - 1.5) / 0.4, 0, 1);
+
+/**
+ * Which screen of a folding phone the page is on, if any. Half of the inside screen counts as the front one, which is
+ * as large. Both are nearly square, unlike those of other phones, and smaller than a tablet.
+ */
+const foldOf = (width: number, height: number) => {
+	const long = Math.max(screen.width, screen.height);
+	const short = Math.min(screen.width, screen.height);
+	if (long > 1000 || long > 1.6 * short || !matchMedia('(pointer: coarse)').matches) return null;
+	return Math.max(width, height) < 660 ? 'front' : 'inside';
+};
 
 const TILT = Math.atan(Math.SQRT1_2);
 /** The clouds are a flat layer, which can't be seen from straight aside. They are never drawn from lower than this. */
@@ -417,6 +431,10 @@ export async function createTown(o: Options) {
 	let place: Island | null = null;
 	/** Whether everything is seen from straight aside, without any tilt. */
 	let flat = false;
+	/** The screen of a folding phone. On the front one only one island is shown at first. */
+	let fold: ReturnType<typeof foldOf> = null;
+	/** Until when the view glides on after the phone was opened or folded. */
+	let unfolding = 0;
 	/** The project being looked at up close, if any. */
 	let item: string | null = null;
 	/** The balloon boat shrinks away while an island is open, so it never floats in front of a close look. */
@@ -443,8 +461,13 @@ export async function createTown(o: Options) {
 	const goal = () => {
 		const i = margins;
 		const w = width - i.left - i.right;
-		const h = height - i.top - i.bottom;
-		const all = flat ? level : w < h ? stacked : overview;
+		const wide = width > height;
+		// The front screen held sideways is so low that the island goes between the heading and the dice.
+		const top = fold === 'front' && wide && !place ? 8 : i.top;
+		const h = height - top - i.bottom;
+		const both = fold === 'inside' ? opened : overview;
+		const tilted = fold === 'front' ? (wide ? frontWide : front) : w < h ? stacked : both;
+		const all = !flat ? tilted : fold === 'front' ? { ...tilted, turn: level.turn } : level;
 		const view = (item && closeUps[item]) || (place ? viewOf(place) : all);
 		return {
 			x: view.at.x + hand.x,
@@ -453,7 +476,7 @@ export async function createTown(o: Options) {
 			z: view.at.z + hand.z,
 			span: Math.max(view.w / w, view.h / h) / hand.zoom,
 			cx: i.left + w / 2,
-			cy: i.top + h / 2,
+			cy: top + h / 2,
 			turn: (flat && place ? FRONT : view.turn) + hand.turn,
 			tilt: tiltBy(hand.tilt)
 		};
@@ -525,7 +548,7 @@ export async function createTown(o: Options) {
 	/** Floats the islands at the heights that fill a screen of this shape best. */
 	let staggered = 0;
 	const stagger = () => {
-		const by = staggerFor(width, height);
+		const by = fold ? 0 : staggerFor(width, height);
 		if (by === staggered) return;
 		staggered = by;
 		const k = by / STAGGER;
@@ -569,9 +592,11 @@ export async function createTown(o: Options) {
 		clock += step;
 		controls.coast(dt);
 		const blend = snap ? 1 : 1 - Math.exp(-dt * 6);
+		// Slow enough to be seen after the phone has been opened
+		const glide = performance.now() < unfolding ? 1 - Math.exp(-dt * 2.5) : blend;
 		// While a finger is down the islands follow it exactly.
-		const held = snap || controls.touched || controls.gliding ? 1 : blend;
-		const follow = controls.touched || controls.drifting ? 1 : blend;
+		const held = snap || controls.touched || controls.gliding ? 1 : glide;
+		const follow = controls.touched || controls.drifting ? 1 : glide;
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : follow);
@@ -679,12 +704,23 @@ export async function createTown(o: Options) {
 		});
 	};
 	const resize = () => {
+		const before = width;
 		width = o.canvas.clientWidth || 1;
 		height = o.canvas.clientHeight || 1;
+		const was = fold;
+		fold = foldOf(width, height);
+		if (fold !== was && before > 1 && !o.calm) unfolding = performance.now() + 2500;
+		// What was moved by hand was seen from another place.
+		if (fold !== was && !place) settleView();
 		renderer.setSize(width, height, false);
 		measure();
 		stagger();
-		draw(0, true);
+		if (performance.now() < unfolding) {
+			// Stays where it was, counted from the right edge, and glides from there. The size can change in several steps.
+			eye.cx += width - before;
+			draw(0);
+			wake(2500);
+		} else draw(0, true);
 	};
 
 	const ray = new Raycaster();
@@ -750,6 +786,12 @@ export async function createTown(o: Options) {
 		wake
 	});
 	const { hand } = controls;
+	/** Undoes what was changed by hand, and comes back the short way round. */
+	const settleView = () => {
+		controls.reset();
+		if (flat) hand.tilt = -TILT;
+		eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+	};
 
 	// Lets the graphics card get everything ready while the page still answers.
 	await Promise.all([
@@ -775,12 +817,6 @@ export async function createTown(o: Options) {
 		// From the side there is no floor to tap, so what stands on it has to take the tap.
 		for (const target of targets) target.scale.y = on ? 1.8 : 1;
 		o.onFlat(on);
-	};
-	/** Undoes what was changed by hand, and comes back the short way round. */
-	const settleView = () => {
-		controls.reset();
-		if (flat) hand.tilt = -TILT;
-		eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
 	};
 
 	return {
