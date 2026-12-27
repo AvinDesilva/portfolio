@@ -352,7 +352,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	shavings(b, -2.4, FLOOR, 2.7, 0.8, 30);
 	shavings(b, -1.6, FLOOR, 1.2, 0.5, 14);
 
-	// The next build: a treehouse frame
+	// Canary Coast: two monkeys put up the frame of a house
 	const [hx, hz] = [1.35, 2.05];
 	slab(b, 2, 0.12, 1.7, hx, FLOOR, hz, ink.wood);
 	for (const x of [-0.85, 0, 0.85])
@@ -1128,7 +1128,12 @@ export const workshop: Island = {
 			look: [-1.9, 1.1, -1.05],
 			spots: ['battle table', 'judging the battle']
 		},
-		'tup-calculator': { label: [2.7, 2.9, -2], look: [2.9, 1.2, -2], spots: ['counting coins'] }
+		'tup-calculator': { label: [2.7, 2.9, -2], look: [2.9, 1.2, -2], spots: ['counting coins'] },
+		'canary-coast': {
+			label: [1.35, 2.35, 2.05],
+			look: [1.6, 1, 2.05],
+			spots: ['framing the house', 'hammering']
+		}
 	},
 	trail,
 	land: ({ land, glow }) => landscape(land, glow),
