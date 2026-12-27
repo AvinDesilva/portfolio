@@ -524,6 +524,16 @@ export class Monkey extends Creature {
 			.premultiply(turned.copy(arm).invert());
 	}
 
+	/** Lays a hand and its arm on a table. The point is seen from the feet, and as far away as it really is. */
+	lay(side: 0 | 1, x: number, y: number, z: number) {
+		leaning.copy(this.body.quaternion).invert();
+		point.set(x, y, z).divideScalar(this.size).sub(this.body.position).applyQuaternion(leaning);
+		// The elbow lies as flat as the hand
+		tip.set(side ? 1 : -1, 0.2, 0).applyQuaternion(leaning);
+		this.grab(side, point.x, point.y, point.z, [tip.x, tip.y, tip.z]);
+		this.level(side);
+	}
+
 	/**
 	 * Holds a hand at its work. The angles are those of `reach`, but for an arm of the length that the benches,
 	 * tools and tables were laid out for. The longer arm bends to put the hand on the same spot, turned the same way.
