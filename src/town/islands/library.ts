@@ -37,8 +37,8 @@ const perch = new Vector3(-6.6, 3.85, -4.6);
 
 /** The dock behind the room: where it leaves the grass, and where it ends. */
 const dock = { x: -1.2, from: -6.4, to: -11, wide: 2, top: 0.2 };
-/** Where the pelican lands. */
-export const landing = new Vector3(dock.x + 0.4, dock.top, dock.to + 0.25).add(at);
+/** Where the pelican lands: at the very end, between the lanterns, so there is room for its beak. */
+export const landing = new Vector3(dock.x, dock.top, dock.to + 0.12).add(at);
 
 /** The sandy path around the room. */
 const round = loop([
