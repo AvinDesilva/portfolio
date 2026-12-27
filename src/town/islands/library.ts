@@ -18,7 +18,7 @@ import { Item } from '../items';
 import { jungle, lawn, ribbon, rock, room, sand } from '../land';
 import { Life, type Place } from '../life';
 import { floorAt, loop, places } from '../map';
-import { Monkey } from '../monkey';
+import { Monkey, SIZE } from '../monkey';
 import { passing } from '../pelican';
 import { banana, fern, greatTree, mushrooms, potted, vine } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
@@ -432,7 +432,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	bench(b, 0.3, -0.4, 0, 3.3, 1.15, () => {
 		for (const s of [-1, 1]) tools.lamp(b, glow, s * 0.42, 0, -0.02);
 		pile(1.38, 0, -0.28, 6);
-		pile(-1.35, 0, 0.3, 4);
+		pile(-1.43, 0, -0.1, 4);
 		pile(0.02, 0, 0.36, 3);
 		openBook(-0.75, -0.3, 0, ink.red);
 		openBook(0.95, 0.28, Math.PI, ink.leaf);
@@ -739,14 +739,20 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		deaf: true,
 		fills: 'rest',
 		settle(who) {
-			who.sit(0.42);
+			// A small one sits further forward and higher up on the stool, or its head wouldn't get onto the table
+			const less = SIZE - who.size;
+			who.sit(0.45 + less * 0.59);
+			who.root.position.z -= less * 0.3;
 		},
 		act(who, t) {
-			who.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.014;
-			who.head.rotation.set(0.35, 0, 0.5);
+			const less = SIZE - who.size;
+			who.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.01;
+			who.head.rotation.set(0.29 - less * 0.42, -0.4, 0.4);
 			who.look(0.08 + Math.sin(t * 1.2) * 0.08, 1, -0.9);
-			who.work(0, -1.5, -0.3, 0.2);
-			who.work(1, -1.5, -0.6, -0.2);
+			// The arms lie on the table, around the head
+			const top = 0.73 + who.size * 0.1;
+			who.lay(0, -0.05 * who.size, top, 0.58 * who.size);
+			who.lay(1, 0.2 * who.size, top, 0.62 * who.size);
 		}
 	});
 
@@ -1183,7 +1189,8 @@ export const library: Island = {
 	paint: '#0d6b52',
 	at,
 	signs: [
-		[0.6, 8.1, 0],
+		// Clear of the tray of bananas
+		[1.1, 8.1, 0],
 		[9.4, 0, Math.PI / 2],
 		[-9.25, -4.2, -Math.PI / 2 - 0.28],
 		// Beside the dock

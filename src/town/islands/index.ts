@@ -89,5 +89,23 @@ export const overview: View = { at: new Vector3(0, -1.6, 0), w: 37, h: 28.5, tur
 export const upright: View = { at: new Vector3(0.1, -0.6, -0.6), w: 24.3, h: 33.5, turn: 0.62 };
 /** The same for a tall phone, where one island floats higher. */
 export const tall: View = { ...upright, h: 36 };
+/** On a folding phone the islands are turned until one is just past the edge while the other fills the front screen. */
+const FOLD = -0.5;
+/** The inside screen of a folding phone: the workshop on the left and the library on the right. */
+export const opened: View = { at: new Vector3(0, -1.6, 0), w: 42, h: 24, turn: FOLD };
+/** Its front screen: only the library, as large as on the inside, so opening the phone reveals the workshop beside it. */
+export const front: View = {
+	at: library.at.clone().add(new Vector3(0, -1.6, 0)),
+	w: 19.4,
+	h: 21,
+	turn: FOLD
+};
+/** The front screen held sideways. Its middle is left of the screen's, which keeps the workshop past the edge. */
+export const frontWide: View = {
+	at: library.at.clone().add(new Vector3(1.3, -0.3, 1.3)),
+	w: 26,
+	h: 16.5,
+	turn: FOLD
+};
 /** The view of all islands from straight aside, turned so that they float side by side. */
 export const level: View = { at: new Vector3(0, -1.6, 0), w: 39, h: 24, turn: -0.697 };

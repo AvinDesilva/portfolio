@@ -427,6 +427,68 @@ export function greatTree(
 }
 
 /**
+ * A thick vine along `path` that holds something up, so the wind moves only its leaves and what hangs below `free`.
+ * Its leaves begin `bare` of the way along it.
+ */
+export function strongVine(b: Batch, path: Vector3[], thick: number, bare: number, free: number) {
+	const g = new Growth();
+	const long = path.slice(1).reduce((sum, p, i) => sum + p.distanceTo(path[i]), 0);
+	const line = g.tube(
+		path,
+		(t) => thick * (1 - 0.65 * t ** 3),
+		(t, a) => mix('#5f8a45', '#4b3527', 0.45 + 0.25 * Math.sin(a * 2 + t * 40)),
+		5,
+		Math.round(long / 0.14)
+	);
+	const n = Math.round(((1 - bare) * long) / 0.13);
+	for (let i = 0; i < n; i++) {
+		const t = bare + ((1 - bare) * (i + 0.3)) / n;
+		const a = i * 2.4;
+		const size = 0.27 * (1.1 - 0.4 * t) * (0.85 + 0.3 * Math.abs(Math.sin(i * 7.1)));
+		const k = 0.45 + 0.3 * Math.sin(i * 3.7);
+		const colors = i % 5 === 2 ? greens.lime : greens.moss;
+		g.leaf(
+			line.getPointAt(t),
+			around(a, 1, -0.75).normalize(),
+			around(a, 0.75, 1).normalize(),
+			size,
+			size * 0.72,
+			shade(colors, k - 0.1),
+			shade(colors, k + 0.25),
+			around(a, 0.7, 0.8),
+			true
+		);
+	}
+	b.add(
+		g.done((y) => Math.min(0.4, Math.max(0, free - y) ** 1.5 * 0.35)),
+		null
+	);
+}
+
+/** A bough that lies on the grass from `path`'s first point, and reaches out over the edge. */
+export function bough(b: Batch, path: Vector3[], thick: number) {
+	const g = new Growth();
+	g.tube(path, (t) => thick * (1.15 - 0.5 * t), furrows(bark.light, bark.dark, 0.7), 7, 9);
+	const [tip, before] = [path[path.length - 1], path[path.length - 2]];
+	const way = tip.clone().sub(before).normalize();
+	for (let i = 0; i < 6; i++)
+		g.leaf(
+			tip.clone().addScaledVector(way, -0.05 * i),
+			around(i * 2.4, 0.8, 0.35)
+				.add(way)
+				.normalize(),
+			around(i * 2.4, 0.4, 1).normalize(),
+			0.34,
+			0.22,
+			shade(greens.moss, 0.35),
+			shade(greens.moss, 0.7),
+			around(i * 2.4, 0.4, 1),
+			true
+		);
+	b.add(g.done(), null);
+}
+
+/**
  * A vine that hangs from `y` in a loose wave, with leaves that get smaller towards its end.
  * `held` is how far the wind bends what it hangs from.
  */

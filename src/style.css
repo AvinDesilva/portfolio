@@ -55,10 +55,16 @@ header {
 h1 a {
 	text-decoration: none;
 }
+/* The two buttons, with the contact icons stacked beside them. */
+.doors {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 0.8rem;
+}
 nav {
 	display: flex;
 	gap: 10px;
-	margin-top: 0.8rem;
 }
 nav a {
 	padding: 10px 20px 11px;
@@ -75,6 +81,27 @@ nav a {
 nav a:hover,
 nav a.near {
 	background: var(--orange);
+}
+.contact {
+	display: flex;
+	flex-direction: column;
+}
+/* The icon is small, with room around it for a finger. */
+.contact a {
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 24px;
+}
+.contact svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	filter: drop-shadow(0 0 4px var(--sky));
 }
 main {
 	max-width: 46rem;
