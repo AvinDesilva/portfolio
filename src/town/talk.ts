@@ -40,14 +40,18 @@ export class Talk implements Meeting {
 	private lines: Line[] = [];
 	readonly end: number;
 
-	/** `about` is the spot that the first one tells about. `visit` says that the second one came for the talk. */
+	/**
+	 * `about` is the spot that the first one tells about. `visit` says that the second one came for the talk, and
+	 * `wait` how many seconds pass until the first gesture.
+	 */
 	constructor(
 		readonly from: number,
 		readonly about: Spot,
 		visit: boolean,
-		rand: () => number
+		rand: () => number,
+		wait = 0.5
 	) {
-		let clock = 0.5;
+		let clock = wait;
 		const say = (by: Line['by'], act: Act, long: number) => {
 			this.lines.push({ by, act, from: clock, long });
 			clock += long;

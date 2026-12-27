@@ -470,6 +470,9 @@ try {
 						}
 					}
 				}
+				const { spot } = one;
+				if (talk && spot?.job.rim && !spot.job.tool && t - talk.talk.from > 2)
+					check(spot.down === 1, `${name} keeps its arms up while it talks at ${t.toFixed(1)}`);
 				const given = talk?.talk.item && t - talk.talk.from;
 				if (given > 3.4 && given < 4) {
 					const other = talk.with.who.hands[0].getWorldPosition(new Vector3());

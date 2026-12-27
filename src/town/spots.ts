@@ -8,6 +8,8 @@ import type { Mime } from './talk';
 
 /** How far arms go out over a rim in a second, as a part of the whole way. */
 const OUT = 1.4;
+/** The same for letting them down to the sides once they are back, or lifting them again. */
+const DOWN = 1.8;
 
 interface Spatial {
 	x: number;
@@ -142,7 +144,7 @@ export interface Job {
 	act?: (who: Monkey, t: number, out: number) => void;
 	/**
 	 * What it works at has a rim that the arms have to go over. They go out once whoever comes has settled in, and
-	 * back before it leaves or talks. The third number that `act` gets says how far out they are, from 0 to 1.
+	 * back and down to its sides before it leaves or talks. The third number that `act` gets says how far out they are, from 0 to 1.
 	 */
 	rim?: boolean;
 }
@@ -165,6 +167,8 @@ export class Spot {
 	/** Set to take the arms back, and how far they are out, from 0 to 1. */
 	back = false;
 	out = 1;
+	/** How far the arms are down at its sides, from 0 to 1. They go down only once they are back over the rim. */
+	down = 0;
 	private last = 0;
 
 	constructor(
@@ -181,6 +185,7 @@ export class Spot {
 		this.rest = this.rested = 0;
 		this.back = false;
 		this.out = over ? 0 : 1;
+		this.down = 1 - this.out;
 		this.over = over;
 		this.since = t;
 		this.from = over ? who.stance() : null;
@@ -227,10 +232,23 @@ export class Spot {
 		if (job.rim) {
 			// First it settles in, and then the arms go out
 			const to = this.back || t < this.since + this.over ? 0 : 1;
-			const far = step > 0.5 ? 1 : Math.max(0, step) * OUT;
-			this.out += Math.max(-far, Math.min(far, to - this.out));
+			const past = step > 0.5 ? 1 : Math.max(0, step);
+			if (to) {
+				this.down = Math.max(0, this.down - past * DOWN);
+				if (!this.down) this.out = Math.min(1, this.out + past * OUT);
+			} else {
+				this.out = Math.max(0, this.out - past * OUT);
+				if (!this.out) this.down = Math.min(1, this.down + past * DOWN);
+			}
 		}
 		job.act?.(who, t - this.rested, smooth(this.out));
+		// Whoever holds a tool keeps its hands on it
+		if (job.rim && !job.tool && this.down) {
+			const reaching = who.stance();
+			who.rest();
+			who.body.rotation.x = 0;
+			who.ease(reaching, smooth(this.down));
+		}
 		if (!from) return;
 		const k = (t - this.since) / this.over;
 		if (k >= 1) this.from = null;
