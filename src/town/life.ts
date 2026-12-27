@@ -775,7 +775,9 @@ class Resident {
 			0,
 			Math.min(1, gaze.low + (talk || guest || this.busy ? step : -step) * 1.6)
 		);
-		if (spot) spot.back = trip ? t > trip.start - CLEAR : !!talk || !!guest;
+		// The arms go out again only once it has turned back to its work
+		const turnedAway = Math.abs(gaze.body) > 0.1;
+		if (spot) spot.back = turnedAway || (trip ? t > trip.start - CLEAR : !!talk || !!guest);
 		if (spot) spot.rest = talk || guest || this.busy || gaze.low ? 1 : 0;
 		if (gaze.much < 0.001 && !gaze.low) return;
 		if (spot) spot.mixed = true;
@@ -1571,7 +1573,9 @@ export class Life {
 				)) ||
 			free[first];
 		if (!about) return;
-		const talk = new Talk(t, about, visit, this.rand);
+		// Arms that are over a rim come back and down first. Whoever visits says hello meanwhile
+		const wait = !visit && [one, other].some((o) => o.spot?.job.rim) ? 1.5 : 0.5;
+		const talk = new Talk(t, about, visit, this.rand, wait);
 		one.talk = { with: other, side: 0, talk };
 		other.talk = { with: one, side: 1, talk };
 		other.hint = about;
