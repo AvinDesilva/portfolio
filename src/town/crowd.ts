@@ -155,11 +155,20 @@ function place(to: Float32Array, i: number, a: number[], b: number[]) {
 	}
 }
 
+/** A skin that bends, unlike the shapes. It costs a draw of its own. */
+export interface Soft {
+	/** Moves as this joint does, and is worked out as seen from it. */
+	on: Object3D;
+	/** Has a colour for each point. */
+	geometry: BufferGeometry;
+}
+
 /** Animals that belong to one place. While that is off screen they neither move nor get drawn. */
 export class Troop {
 	node = new Group();
 	animals: Creature[] = [];
 	hung: [Part, Hung][] = [];
+	soft: Soft[] = [];
 	/** Places where any animal of this troop can do something. */
 	spots: Spot[] = [];
 	/** What its animals decide to do, if they do. */
@@ -293,6 +302,7 @@ export class Crowd {
 	private troops: Troop[] = [];
 	private shown: Troop[] = [];
 	private drawn: { mesh: InstancedMesh; part: Part; list: Hung[] }[] = [];
+	private skins: { mesh: InstancedMesh; on: Object3D; troop: Troop }[] = [];
 	private view = new Frustum();
 	private lens = new Matrix4();
 
@@ -313,8 +323,12 @@ export class Crowd {
 		for (const one of this.troops) one.life?.startle(t);
 	}
 
-	/** `spark` is for small things that shine. */
-	build(material: Material, spark: Material = new MeshBasicMaterial()) {
+	/** `spark` is for small things that shine, and `skin` for what brings its own colours. */
+	build(
+		material: Material,
+		spark: Material = new MeshBasicMaterial(),
+		skin: Material = new MeshBasicMaterial({ vertexColors: true })
+	) {
 		const out = new Group();
 		const special: Partial<Record<Part, Material>> = {
 			shade: new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false }),
@@ -330,6 +344,15 @@ export class Crowd {
 			out.add(mesh);
 			this.drawn.push({ mesh, part, list: [] });
 		}
+		for (const troop of this.troops)
+			for (const { on, geometry } of troop.soft) {
+				// Drawn like the shapes, so it is lit by the same lamp as the rest of its animal
+				const mesh = new InstancedMesh(geometry, skin, 1);
+				mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+				mesh.frustumCulled = false;
+				out.add(mesh);
+				this.skins.push({ mesh, on, troop });
+			}
 		return out;
 	}
 
@@ -377,6 +400,11 @@ export class Crowd {
 			const to = mesh.instanceMatrix.array as Float32Array;
 			for (let i = 0; i < list.length; i++)
 				place(to, i, list[i].on.matrixWorld.elements, list[i].at.elements);
+			mesh.instanceMatrix.needsUpdate = true;
+		}
+		for (const { mesh, on, troop } of this.skins) {
+			mesh.visible = shown.includes(troop);
+			mesh.setMatrixAt(0, on.matrixWorld);
 			mesh.instanceMatrix.needsUpdate = true;
 		}
 	}

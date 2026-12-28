@@ -261,6 +261,8 @@ export function createLooks(lamps: Vector3[]) {
 		balloon: lit({}),
 		/** For animals, whose colours come with each shape. */
 		fur: dress(new MeshLambertMaterial(), { lamp: 'nearest' }),
+		/** For parts of animals that bend, and have a colour for each point. */
+		skin: lit({ lamp: 'nearest' }),
 		/** For fireflies and other small things that shine. */
 		spark: dress(new MeshBasicMaterial(), { bulb: true })
 	};

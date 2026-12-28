@@ -402,7 +402,7 @@ export async function createTown(o: Options) {
 	const pools = lamplight();
 	const fill = new AmbientLight();
 	const { sun, cover } = moonlight();
-	scene.add(envelope, crowd.build(looks.fur, looks.spark), pools.mesh, fill, sun);
+	scene.add(envelope, crowd.build(looks.fur, looks.spark, looks.skin), pools.mesh, fill, sun);
 	await breathe();
 
 	const rider = createRider();

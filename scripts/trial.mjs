@@ -141,7 +141,7 @@ async function watchPelican(THREE) {
 
 	const crowd = new Crowd();
 	const post = crowd.add(new Troop());
-	const { act, legs, parcel } = pelican(post, landing);
+	const { act, legs, parcel, skin } = pelican(post, landing);
 	post.act = act;
 	grow(post);
 	const [bird, keeper] = post.animals;
@@ -176,10 +176,14 @@ async function watchPelican(THREE) {
 	for (let t = VISIT[0]; t < VISIT[1]; t += 1 / 15) {
 		crowd.update(t, 1, camera);
 		const bodies = waits.map(([part, hung]) => [part, hung, placed(hung).invert()]);
-		for (const [part, hung] of flies) {
+		const { position } = skin.geometry.attributes;
+		const wings = Array.from({ length: position.count }, (_, i) =>
+			new Vector3().fromBufferAttribute(position, i)
+		);
+		for (const [part, hung] of [...flies, ['wings', { on: skin.on, at: new Matrix4() }]]) {
 			const m = placed(hung);
 			if (m.getMaxScaleOnAxis() < 0.001) continue;
-			const now = points.get(part).map((p) => p.clone().applyMatrix4(m));
+			const now = (points.get(part) ?? wings).map((p) => p.clone().applyMatrix4(m));
 			const carried = partOf(hung.on, parcel);
 			for (const [name, { on }, inverse] of bodies) {
 				const arm = [...keeper.arms, ...keeper.elbows, ...keeper.hands].includes(on);
