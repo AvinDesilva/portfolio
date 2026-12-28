@@ -16,14 +16,18 @@ const GIVES = LANDS + 3.2;
 const SIZE = 1.25;
 /** Which way it faces on the dock: to the keeper. */
 const FACING = -0.32;
-/** And which way once it has turned round to leave, when that starts and how long it takes. */
-const OUT = 2.4;
-const ABOUT = { from: LEAVES - 3.3, long: 1.8 };
-/** How high it hops as it turns, over the lantern, and how far it comes in from the end of the dock. */
-const HOP = 0.5;
-const IN = 0.4;
-/** How far the keeper steps back to give it room. */
-const ROOM = 0.55;
+/**
+ * And which way once it has turned round to leave. It waddles there on the dock: first in from the end, where the
+ * lanterns are in the way of its turning, and then round.
+ */
+const OUT = 2.9;
+const ABOUT = { from: LEAVES - 3.7, long: 2.3, steps: 9 };
+const IN = 1.15;
+/** How far the keeper walks back to make room for that, and when. */
+const ROOM = 1.6;
+const BACK = { from: ABOUT.from - 0.6, long: 1.9 };
+/** How far to each side of its middle a foot is put down. */
+const APART = 0.17;
 /** From the middle of the body to the top of a leg, and how long a leg is down to the sole. */
 const HIP = { x: 0.15, y: -0.26, z: -0.02 };
 const LEG = 0.45;
@@ -129,7 +133,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 		hang('limb', leg, beak, [0.06, 0.28, 0.06]);
 		const foot = joint(leg, 0, -LEG, 0);
 		hang('webbed', foot, beak, [1, 1, 1], [0, 0, 0], [0, s * 0.18, 0]);
-		return { leg, foot };
+		return { leg, foot, s };
 	});
 
 	const path = (points: [number, number, number][]) =>
@@ -152,6 +156,49 @@ export function pelican(crew: Troop, spot: Vector3) {
 		[18, 12.5, -10],
 		[30, 17, -10]
 	]);
+	/** How far in from the end of the dock it is, and which way it faces, after `u` of its waddle. */
+	const walked = (u: number) => IN * smooth(u / 0.6);
+	const turned = (u: number) => mix(FACING, OUT, smooth((u - 0.35) / 0.65));
+	const down = new Vector3(0, -1, 0);
+	const upright = new Vector3(0, 1, 0);
+	const sole = new Vector3();
+	const next = new Vector3();
+	const toes = new Quaternion();
+	const turnedLeg = new Quaternion();
+	/** Where the foot on side `s` goes when it is put down after `k` steps, and which way it points. */
+	const print = (to: Vector3, k: number, s: number) => {
+		const u = Math.min(1, Math.max(0, k / ABOUT.steps));
+		to.set(s * APART * SIZE, 0, 0).applyAxisAngle(upright, turned(u));
+		to.x += spot.x;
+		to.y += spot.y;
+		to.z += spot.z + walked(u);
+		return turned(u);
+	};
+	/** Puts the feet where they are after `gone` steps, as much as `k` says. */
+	const walk = (gone: number, k: number) => {
+		const now = Math.floor(gone);
+		for (const { leg, foot, s } of legs) {
+			// The left foot takes the first step and every other one after that, and the right foot the rest.
+			const first = s < 0 ? 0 : 1;
+			const mine = (now - first) % 2 === 0;
+			let yaw = print(sole, mine ? Math.max(0, now - 1) : now, s);
+			if (mine && gone < ABOUT.steps + 1) {
+				const part = smooth(gone - now);
+				yaw = mix(yaw, print(next, now + 1, s), part);
+				sole.lerp(next, part);
+				sole.y += Math.sin((gone - now) * Math.PI) * 0.1;
+			}
+			bird.parent!.localToWorld(sole);
+			body.updateWorldMatrix(true, false);
+			body.worldToLocal(sole).sub(leg.position);
+			const length = sole.length();
+			leg.quaternion.slerp(turnedLeg.setFromUnitVectors(down, sole.normalize()), k);
+			leg.scale.y = mix(leg.scale.y, length / LEG, k);
+			body.getWorldQuaternion(toes).multiply(leg.quaternion).invert();
+			toes.multiply(turnedLeg.setFromAxisAngle(upright, yaw));
+			foot.quaternion.slerp(toes, k);
+		}
+	};
 	const most = pushed((AWAY - LEAVES) * BEAT);
 	const spread = new Quaternion();
 	const over = new Quaternion();
@@ -172,13 +219,17 @@ export function pelican(crew: Troop, spot: Vector3) {
 		/** From 1 for the first strokes to 0 once it is on its way. */
 		const strong = leaving ? 1 - ramp(n, 2.5, 4) : 0;
 		const stands = ramp(t, LANDS - 0.3, 0.5) * (1 - ramp(t, LEAVES + 0.05, 0.6));
-		/** From 0 to 1 as it steps round on the dock, to face the way it will go. */
-		const about = ramp(t, ABOUT.from, ABOUT.long);
+		/** How many of its steps round it has taken. One more than the way takes, to bring the other foot along. */
+		const gone = Math.min(
+			ABOUT.steps + 1,
+			Math.max(0, ((t - ABOUT.from) / ABOUT.long) * ABOUT.steps)
+		);
+		/** Which foot is in the air, -1 or 1, and how high: 0 between two steps. */
+		const swings = Math.floor(gone) % 2 ? 1 : -1;
+		const lifted = gone < ABOUT.steps + 1 ? Math.sin((gone % 1) * Math.PI) : 0;
 		/** 1 while it is on its feet to do that, with its tail up to clear the lantern. */
 		const up = ramp(t, ABOUT.from - 0.5, 0.6) * (1 - ramp(t, ABOUT.from + ABOUT.long - 0.2, 0.6));
 		const sits = ramp(t, LANDS + 0.1, 0.9) * (1 - rear) * (1 - up);
-		/** Three small steps: one foot and then the other. */
-		const step = Math.sin(about * Math.PI * 3);
 
 		// Where it is
 		const route = leaving ? depart : arrive;
@@ -186,14 +237,11 @@ export function pelican(crew: Troop, spot: Vector3) {
 		route.getPointAt(Math.min(1, k), bird.position);
 		route.getTangentAt(Math.min(1, k), way);
 		const heading = Math.atan2(way.x, way.z);
-		bird.position.y +=
-			ramp(about, 0, 0.3) * (1 - ramp(t, ABOUT.from + ABOUT.long - 0.2, 0.7)) * HOP;
-		// Steps in from the end of the dock, where the lanterns are in the way of its turning.
-		bird.position.z += IN * ramp(t, ABOUT.from, 1) * (leaving ? 1 - ramp(n, 0.5, 2) : 0);
+		if (leaving) bird.position.z += walked(gone / ABOUT.steps) * (1 - ramp(n, 0.5, 2));
 		const turn = leaving ? ramp(n, 1.3, 2.8) : 1 - ramp(t, LANDS - 1.8, 1.6);
 		// While it goes straight up, the way it goes says nothing about where to look.
 		const far = leaving ? Math.max(heading, 1.2) : heading;
-		const stood = leaving ? mix(FACING, OUT, about) : FACING;
+		const stood = leaving ? turned(gone / ABOUT.steps) : FACING;
 		bird.rotation.set(0, mix(stood, far, turn), leaving ? -0.5 * Math.sin(turn * Math.PI) : 0);
 
 		// The wings lift the body on their way down, and it sinks a little as they go up.
@@ -216,26 +264,31 @@ export function pelican(crew: Troop, spot: Vector3) {
 		body.rotation.x = pitch;
 		// Holds its tail up, clear of the dock, as it leans back
 		tail.rotation.x = Math.max(0, -pitch) * 1.4;
-		body.rotation.z = step * 0.07;
+		// It rolls over the foot that stays down.
+		body.rotation.z = swings * lifted * 0.09;
 		// Legs give way on landing and before the jump, and stretch as it rears up.
 		const dip = ramp(t, LANDS - 0.05, 0.25) * (1 - ramp(t, LANDS + 0.2, 0.5));
 		const long = 1 - dip * 0.25 - crouch * 0.4 + rear * stands * 0.12 + breath;
 		const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
 		// Turned about its feet while it stands, and about its middle in the air
 		body.position.set(
-			0,
-			mix(0.72 + lift, LEG * long - (HIP.y * cos - HIP.z * sin), stands),
+			-swings * lifted * 0.03,
+			mix(0.72 + lift, LEG * long - (HIP.y * cos - HIP.z * sin), stands) + lifted * 0.025,
 			-(HIP.y * sin + HIP.z * cos) * stands
 		);
 		const reaching = leaving ? 0 : flare;
-		for (const [i, { leg, foot }] of legs.entries()) {
+		for (const { leg, foot } of legs) {
 			const trails = mix(1.25, -pitch - 0.35, reaching);
 			leg.rotation.x = mix(trails, -pitch, stands);
-			leg.scale.y = long * (1 - Math.max(0, i ? step : -step) * 0.3);
+			leg.scale.y = long;
+			leg.rotation.z = 0;
 			// In the air the feet tilt back with the toes trailing, and come up again to land on.
 			const tilt = mix(0.75 + Math.sin(phase - 1) * power * 0.12, -0.15, reaching);
-			foot.rotation.x = mix(tilt, 0, stands);
+			foot.rotation.set(mix(tilt, 0, stands), 0, 0);
 		}
+		// On the dock each foot stays where it was put down until it takes its next step.
+		const planted = ramp(t, ABOUT.from - 0.4, 0.4) * (1 - ramp(t, LEAVES + 0.05, 0.35));
+		if (planted) walk(gone, planted);
 
 		// Wings: on the way down the front edge goes down too. `Wings` bends them.
 		const fold = ramp(t, LANDS + 0.35, 0.9) * (1 - ramp(t, LEAVES - 1.15, 0.8));
@@ -306,7 +359,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 		const gust = ramp(t, LEAVES - 1.2, 0.6) * (1 - ramp(t, LEAVES + 1.6, 1.4));
 		keeper.body.rotation.x = gust * -0.4;
 		// Steps back as the bird turns round, and comes up again once it has gone.
-		const off = ramp(t, ABOUT.from - 0.7, 1.3) * (1 - ramp(t, AWAY - 2, 1.6));
+		const off = ramp(t, BACK.from, BACK.long) * (1 - ramp(t, AWAY - 2, 1.6));
 		keeper.root.position.z = spot.z + 1.65 + off * ROOM;
 		keeper.stride((-off * ROOM) / PACE);
 		keeper.body.position.y -= gust * 0.22;

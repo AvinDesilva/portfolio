@@ -152,7 +152,7 @@ function pier(b: Batch, glow: Batch, rand: () => number) {
 		);
 	b.box(wide - 0.3, 0.1, 0.5, ink.stone, x, 0, from + 0.3);
 	for (const s of [-1, 1]) {
-		const side = x + s * (wide / 2 - 0.15);
+		const side = x + s * (wide / 2 - 0.1);
 		b.box(0.14, 0.14, from - to, ink.woodDark, side, top - 0.22, (from + to) / 2);
 		for (const z of [to + 0.25, to + 1.9]) {
 			b.rod([side, top - 0.12, z], [side, -2.8, -7.2], 0.08, ink.wood, 6);
@@ -1036,7 +1036,7 @@ function outdoors(crew: Troop, life: Life) {
 	});
 	const lookoutSpot = new Spot(crew, {
 		name: 'waiting for the pelican',
-		at: [-1.3, dock.top, -7.2],
+		at: [-0.75, 0.1, -6.1],
 		facing: 2.88,
 		door: 'pier',
 		next: ['reading at the bookcase', 'looking for a book'],
