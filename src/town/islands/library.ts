@@ -1036,7 +1036,7 @@ function outdoors(crew: Troop, life: Life) {
 	});
 	const lookoutSpot = new Spot(crew, {
 		name: 'waiting for the pelican',
-		at: [-1.3, dock.top, -7.8],
+		at: [-1.3, dock.top, -7.2],
 		facing: 2.88,
 		door: 'pier',
 		next: ['reading at the bookcase', 'looking for a book'],

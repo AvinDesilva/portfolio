@@ -2,7 +2,7 @@ import { CatmullRomCurve3, Euler, Matrix4, Object3D, Quaternion, Vector3 } from 
 import { Creature, type Troop } from './crowd';
 import { smooth } from './ease';
 import { ink } from './kit';
-import { Monkey } from './monkey';
+import { Monkey, PACE } from './monkey';
 import { type Trunk, Wings } from './wing';
 
 /** Seconds from one delivery to the next, and when the bird lands and leaves again. */
@@ -16,6 +16,14 @@ const GIVES = LANDS + 3.2;
 const SIZE = 1.25;
 /** Which way it faces on the dock: to the keeper. */
 const FACING = -0.32;
+/** And which way once it has turned round to leave, when that starts and how long it takes. */
+const OUT = 2.4;
+const ABOUT = { from: LEAVES - 3.3, long: 1.8 };
+/** How high it hops as it turns, over the lantern, and how far it comes in from the end of the dock. */
+const HOP = 0.5;
+const IN = 0.4;
+/** How far the keeper steps back to give it room. */
+const ROOM = 0.55;
 /** From the middle of the body to the top of a leg, and how long a leg is down to the sole. */
 const HIP = { x: 0.15, y: -0.26, z: -0.02 };
 const LEG = 0.45;
@@ -64,7 +72,8 @@ export function pelican(crew: Troop, spot: Vector3) {
 	const beak = '#f2a03a';
 	const body = joint(bird, 0, 0.72, 0);
 	hang('skull', body, white, TRUNK.size, [0, 0, 0], [TRUNK.lean, 0, 0]);
-	hang('box', body, ink.steel, [0.3, 0.06, 0.4], [0, 0.02, -0.66], [0.15, 0, 0]);
+	const tail = joint(body, 0, 0.03, -0.5);
+	hang('box', tail, ink.steel, [0.3, 0.06, 0.4], [0, -0.01, -0.16], [0.15, 0, 0]);
 	const neck = joint(body, 0, 0.16, 0.42);
 	hang('limb', neck, white, [0.2, 0.36, 0.2], [0, 0.42, 0.14], [0.35, 0, 0]);
 	const head = joint(neck, 0, 0.62, 0.16);
@@ -105,7 +114,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 				new Matrix4().makeBasis(along, out, along.clone().cross(out))
 			);
 		};
-		return { inner, s, folded: back(-0.1), lifted: back(2) };
+		return { inner, s, folded: back(-0.1), lifted: back(6) };
 	});
 	const skin = new Wings(
 		body,
@@ -163,7 +172,13 @@ export function pelican(crew: Troop, spot: Vector3) {
 		/** From 1 for the first strokes to 0 once it is on its way. */
 		const strong = leaving ? 1 - ramp(n, 2.5, 4) : 0;
 		const stands = ramp(t, LANDS - 0.3, 0.5) * (1 - ramp(t, LEAVES + 0.05, 0.6));
-		const sits = ramp(t, LANDS + 0.1, 0.9) * (1 - rear);
+		/** From 0 to 1 as it steps round on the dock, to face the way it will go. */
+		const about = ramp(t, ABOUT.from, ABOUT.long);
+		/** 1 while it is on its feet to do that, with its tail up to clear the lantern. */
+		const up = ramp(t, ABOUT.from - 0.5, 0.6) * (1 - ramp(t, ABOUT.from + ABOUT.long - 0.2, 0.6));
+		const sits = ramp(t, LANDS + 0.1, 0.9) * (1 - rear) * (1 - up);
+		/** Three small steps: one foot and then the other. */
+		const step = Math.sin(about * Math.PI * 3);
 
 		// Where it is
 		const route = leaving ? depart : arrive;
@@ -171,10 +186,15 @@ export function pelican(crew: Troop, spot: Vector3) {
 		route.getPointAt(Math.min(1, k), bird.position);
 		route.getTangentAt(Math.min(1, k), way);
 		const heading = Math.atan2(way.x, way.z);
+		bird.position.y +=
+			ramp(about, 0, 0.3) * (1 - ramp(t, ABOUT.from + ABOUT.long - 0.2, 0.7)) * HOP;
+		// Steps in from the end of the dock, where the lanterns are in the way of its turning.
+		bird.position.z += IN * ramp(t, ABOUT.from, 1) * (leaving ? 1 - ramp(n, 0.5, 2) : 0);
 		const turn = leaving ? ramp(n, 1.3, 2.8) : 1 - ramp(t, LANDS - 1.8, 1.6);
 		// While it goes straight up, the way it goes says nothing about where to look.
 		const far = leaving ? Math.max(heading, 1.2) : heading;
-		bird.rotation.set(0, mix(FACING, far, turn), leaving ? -0.5 * Math.sin(turn * Math.PI) : 0);
+		const stood = leaving ? mix(FACING, OUT, about) : FACING;
+		bird.rotation.set(0, mix(stood, far, turn), leaving ? -0.5 * Math.sin(turn * Math.PI) : 0);
 
 		// The wings lift the body on their way down, and it sinks a little as they go up.
 		const glide = leaving ? 0 : ramp(t, 2.6, 0.7) * (1 - ramp(t, 4.4, 0.7));
@@ -191,8 +211,12 @@ export function pelican(crew: Troop, spot: Vector3) {
 			(leaving ? mix(-0.12, -0.95, strong) * rear : mix(-0.05, -0.62, flare) * (1 - sits)) +
 			sits * -0.24 +
 			crouch * 0.22 +
+			up * 0.25 +
 			Math.sin(phase) * power * 0.1 * aloft;
 		body.rotation.x = pitch;
+		// Holds its tail up, clear of the dock, as it leans back
+		tail.rotation.x = Math.max(0, -pitch) * 1.4;
+		body.rotation.z = step * 0.07;
 		// Legs give way on landing and before the jump, and stretch as it rears up.
 		const dip = ramp(t, LANDS - 0.05, 0.25) * (1 - ramp(t, LANDS + 0.2, 0.5));
 		const long = 1 - dip * 0.25 - crouch * 0.4 + rear * stands * 0.12 + breath;
@@ -204,10 +228,10 @@ export function pelican(crew: Troop, spot: Vector3) {
 			-(HIP.y * sin + HIP.z * cos) * stands
 		);
 		const reaching = leaving ? 0 : flare;
-		for (const { leg, foot } of legs) {
+		for (const [i, { leg, foot }] of legs.entries()) {
 			const trails = mix(1.25, -pitch - 0.35, reaching);
 			leg.rotation.x = mix(trails, -pitch, stands);
-			leg.scale.y = long;
+			leg.scale.y = long * (1 - Math.max(0, i ? step : -step) * 0.3);
 			// In the air the feet tilt back with the toes trailing, and come up again to land on.
 			const tilt = mix(0.75 + Math.sin(phase - 1) * power * 0.12, -0.15, reaching);
 			foot.rotation.x = mix(tilt, 0, stands);
@@ -237,7 +261,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 		const curious = ramp(t, GIVES + 1.1, 0.6) * (1 - ramp(t, LEAVES - 1.9, 0.5));
 		const flying = 1 - Math.max(sits, crouch);
 		neck.rotation.x =
-			flying * mix(0.35, 0.5, strong * rear) + sits * -0.1 - crouch * 0.42 + bow * 0.18;
+			flying * mix(0.35, 0.5, strong * rear) + sits * -0.1 - crouch * 0.42 + bow * 0.18 - up * 0.9;
 		/** How far down the beak points. */
 		const nod =
 			flying * mix(0.1, -0.22, strong * rear) +
@@ -279,8 +303,13 @@ export function pelican(crew: Troop, spot: Vector3) {
 		const wave = ramp(t, 2, 0.6) * (1 - ramp(t, LANDS - 0.9, 0.6));
 		const hold = ramp(t, GIVES - 1, 0.7) * (1 - ramp(t, ROUND - 5, 0.7));
 		// Leans away from the wind of the wings
-		const gust = ramp(t, LEAVES - 0.8, 0.7) * (1 - ramp(t, LEAVES + 1.6, 1.4));
-		keeper.body.rotation.x = gust * -0.16;
+		const gust = ramp(t, LEAVES - 1.2, 0.6) * (1 - ramp(t, LEAVES + 1.6, 1.4));
+		keeper.body.rotation.x = gust * -0.4;
+		// Steps back as the bird turns round, and comes up again once it has gone.
+		const off = ramp(t, ABOUT.from - 0.7, 1.3) * (1 - ramp(t, AWAY - 2, 1.6));
+		keeper.root.position.z = spot.z + 1.65 + off * ROOM;
+		keeper.stride((-off * ROOM) / PACE);
+		keeper.body.position.y -= gust * 0.22;
 
 		// It takes the parcel from the beak and pulls it in.
 		at.copy(offered).lerp(chest, ramp(t, GIVES, 0.8));
