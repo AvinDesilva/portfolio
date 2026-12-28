@@ -198,7 +198,7 @@ async function watchPelican(THREE) {
 				);
 			}
 			// Its feet stand on the dock
-			if (legs.includes(hung.on)) continue;
+			if (legs.some((leg) => partOf(hung.on, leg))) continue;
 			const here = now.map((p) => p.sub(at));
 			const box = new Box3().setFromPoints(here).expandByScalar(0.02);
 			const near = solid.filter((one) => one.box.intersectsBox(box));

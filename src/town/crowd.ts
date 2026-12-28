@@ -28,6 +28,7 @@ import { bananaShape, ENDS, PEEL } from './banana';
 import { bib, shirt, sleeve, waist } from './clothes';
 import { cap, hardHat } from './hats';
 import { faceShape, mouthShape } from './face';
+import { footShape } from './foot';
 import type { Foresee, Life } from './life';
 import type { Spot } from './spots';
 
@@ -123,6 +124,8 @@ const shapes = {
 	spark: () => new BoxGeometry(1, 1, 1),
 	/** The soft round shadow under an animal, far cheaper than a real one on every frame. */
 	shade: () => new CylinderGeometry(0.3, 0.3, 0.004, 14),
+	/** The webbed foot of a water bird. */
+	webbed: footShape,
 	banana: () => bananaShape('peel'),
 	bananaEnds: () => bananaShape('ends'),
 	tailHook: tail(16, 'tailHook'),

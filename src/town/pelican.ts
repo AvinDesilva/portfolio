@@ -3,7 +3,7 @@ import { Creature, type Troop } from './crowd';
 import { smooth } from './ease';
 import { ink } from './kit';
 import { Monkey } from './monkey';
-import { Wings } from './wing';
+import { type Trunk, Wings } from './wing';
 
 /** Seconds from one delivery to the next, and when the bird lands and leaves again. */
 const ROUND = 36;
@@ -24,6 +24,8 @@ const BEAT = 1.35;
 /** Where in a beat it goes up fastest: late on the way down, once the wings have pushed. */
 const PUSH = Math.PI * 0.65;
 const TURN = Math.PI * 2;
+/** The round body. The wings grow out of it. */
+const TRUNK: Trunk = { size: [0.36, 0.34, 0.58], lean: -0.2 };
 
 /** From 0 to 1, starting at `from` and taking `long`. */
 const ramp = (t: number, from: number, long: number) => smooth((t - from) / long);
@@ -61,7 +63,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 	const white = '#f6efe0';
 	const beak = '#f2a03a';
 	const body = joint(bird, 0, 0.72, 0);
-	hang('ball', body, white, [0.36, 0.34, 0.58], [0, 0, 0], [-0.2, 0, 0]);
+	hang('skull', body, white, TRUNK.size, [0, 0, 0], [TRUNK.lean, 0, 0]);
 	hang('box', body, ink.steel, [0.3, 0.06, 0.4], [0, 0.02, -0.66], [0.15, 0, 0]);
 	const neck = joint(body, 0, 0.16, 0.42);
 	hang('limb', neck, white, [0.2, 0.36, 0.2], [0, 0.42, 0.14], [0.35, 0, 0]);
@@ -107,6 +109,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 	});
 	const skin = new Wings(
 		body,
+		TRUNK,
 		wings.map(({ inner, s }) => ({ joint: inner, side: s })),
 		white,
 		ink.steel
@@ -115,8 +118,9 @@ export function pelican(crew: Troop, spot: Vector3) {
 	const legs = [-1, 1].map((s) => {
 		const leg = joint(body, s * HIP.x, HIP.y, HIP.z);
 		hang('limb', leg, beak, [0.06, 0.28, 0.06]);
-		hang('box', leg, beak, [0.2, 0.04, 0.26], [0, -0.43, 0.08]);
-		return leg;
+		const foot = joint(leg, 0, -LEG, 0);
+		hang('webbed', foot, beak, [1, 1, 1], [0, 0, 0], [0, s * 0.18, 0]);
+		return { leg, foot };
 	});
 
 	const path = (points: [number, number, number][]) =>
@@ -200,10 +204,13 @@ export function pelican(crew: Troop, spot: Vector3) {
 			-(HIP.y * sin + HIP.z * cos) * stands
 		);
 		const reaching = leaving ? 0 : flare;
-		for (const leg of legs) {
+		for (const { leg, foot } of legs) {
 			const trails = mix(1.25, -pitch - 0.35, reaching);
 			leg.rotation.x = mix(trails, -pitch, stands);
 			leg.scale.y = long;
+			// In the air the feet tilt back with the toes trailing, and come up again to land on.
+			const tilt = mix(0.75 + Math.sin(phase - 1) * power * 0.12, -0.15, reaching);
+			foot.rotation.x = mix(tilt, 0, stands);
 		}
 
 		// Wings: on the way down the front edge goes down too. `Wings` bends them.
@@ -218,7 +225,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 			// Folds up over the lanterns, not through them
 			over.copy(lifted).slerp(folded, fold);
 			inner.quaternion.copy(spread).slerp(lifted, fold).slerp(over, fold);
-			inner.position.x = s * mix(0.26, 0.37, fold);
+			inner.position.x = s * mix(0.26, 0.38, fold);
 			inner.position.z = mix(0.08, -0.06, smooth(fold * 2.5));
 			inner.scale.z = 1 - Math.sin(fold * Math.PI) * 0.3;
 			inner.scale.x = mix(1, 0.62, fold);
@@ -305,5 +312,5 @@ export function pelican(crew: Troop, spot: Vector3) {
 		);
 	};
 	// The parts are for `npm run trial`
-	return { act, legs, parcel, skin };
+	return { act, legs: legs.map(({ leg }) => leg), parcel, skin };
 }
