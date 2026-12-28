@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { Creature, type Troop } from './crowd';
 import { smooth } from './ease';
+import { headShape } from './head';
 import { ink } from './kit';
 import { Monkey, PACE } from './monkey';
 import { type Trunk, Wings } from './wing';
@@ -73,7 +74,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 	const joint = it.joint.bind(it);
 	const hang = it.hang.bind(it);
 	const white = '#f6efe0';
-	const beak = '#f2a03a';
+	const orange = '#f2a03a';
 	const body = joint(bird, 0, 0.72, 0);
 	hang('skull', body, white, TRUNK.size, [0, 0, 0], [TRUNK.lean, 0, 0]);
 	const tail = joint(body, 0, 0.03, -0.5);
@@ -81,15 +82,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 	const neck = joint(body, 0, 0.16, 0.42);
 	hang('limb', neck, white, [0.2, 0.36, 0.2], [0, 0.42, 0.14], [0.35, 0, 0]);
 	const head = joint(neck, 0, 0.62, 0.16);
-	hang('ball', head, white, [0.2, 0.2, 0.22]);
-	hang('bead', head, '#f7d36b', [0.13, 0.1, 0.14], [0, 0.13, -0.08]);
-	for (const s of [-1, 1]) {
-		hang('bead', head, white, [0.05, 0.06, 0.05], [s * 0.15, 0.05, 0.1]);
-		hang('bead', head, ink.dark, [0.034, 0.045, 0.03], [s * 0.175, 0.055, 0.125]);
-	}
-	// The long beak with its pouch, where the books ride
-	hang('box', head, beak, [0.15, 0.05, 0.78], [0, -0.02, 0.52], [0.16, 0, 0]);
-	hang('ball', head, '#f7bd5c', [0.12, 0.17, 0.36], [0, -0.13, 0.42], [0.16, 0, 0]);
+	crew.soft.push({ on: head, geometry: headShape(white) });
 	const books = (on: Object3D) => {
 		for (let i = 0; i < 3; i++)
 			hang(
@@ -130,9 +123,9 @@ export function pelican(crew: Troop, spot: Vector3) {
 	crew.soft.push(skin);
 	const legs = [-1, 1].map((s) => {
 		const leg = joint(body, s * HIP.x, HIP.y, HIP.z);
-		hang('limb', leg, beak, [0.06, 0.28, 0.06]);
+		hang('limb', leg, orange, [0.06, 0.28, 0.06]);
 		const foot = joint(leg, 0, -LEG, 0);
-		hang('webbed', foot, beak, [1, 1, 1], [0, 0, 0], [0, s * 0.18, 0]);
+		hang('webbed', foot, orange, [1, 1, 1], [0, 0, 0], [0, s * 0.18, 0]);
 		return { leg, foot, s };
 	});
 
@@ -394,5 +387,5 @@ export function pelican(crew: Troop, spot: Vector3) {
 		);
 	};
 	// The parts are for `npm run trial`
-	return { act, legs: legs.map(({ leg }) => leg), parcel, skin };
+	return { act, legs: legs.map(({ leg }) => leg), parcel, skins: crew.soft };
 }
