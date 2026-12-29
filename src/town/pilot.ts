@@ -13,6 +13,8 @@ const DEEP = 15;
 export function pilot(crew: Troop) {
 	const who = new Monkey(crew, { fur: '#7a4a2c', top: ink.red, cap: ink.gold });
 	const saucer = new Object3D();
+	// The middle of space, so that turning the troop leads the saucer around the planets
+	crew.node.position.z = SPACE;
 	crew.node.add(saucer);
 	saucer.add(who.root);
 	who.root.position.set(0, 0.2, 0);
@@ -38,7 +40,7 @@ export function pilot(crew: Troop) {
 		saucer.position.set(
 			Math.cos(a) * WIDE,
 			LEVEL + 5.5 + Math.sin(a * 2) * 3 + Math.sin(t * 0.9) * 0.25,
-			SPACE + Math.sin(a) * DEEP
+			Math.sin(a) * DEEP
 		);
 		saucer.rotation.set(
 			0.12,
