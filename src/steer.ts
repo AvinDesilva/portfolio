@@ -2,12 +2,12 @@ import type { createTown } from './town';
 
 type Town = Awaited<ReturnType<typeof createTown>>;
 
-/** The small buttons in the corner. The hand makes a drag pull the islands along. The other opens into see-through buttons that move, turn, zoom, recenter and level the islands. */
+/** The small buttons in the corner. The hand makes a drag pull the planets along. The other opens into see-through buttons that move, turn, zoom, recenter and level the planets. */
 export function steer(town: Town) {
 	const box = document.querySelector<HTMLElement>('#steer')!;
 	/** What each button does. `n` is 1 for a press, and less for each beat while it is held down. */
 	const does: Record<string, (n: number) => void> = {
-		// The view goes the way the arrow points, so the islands go the other way.
+		// The view goes the way the arrow points, so the planets go the other way.
 		left: (n) => town.move(80 * n, 0),
 		right: (n) => town.move(-80 * n, 0),
 		up: (n) => town.move(0, 80 * n),

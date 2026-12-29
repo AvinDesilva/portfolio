@@ -1,3 +1,5 @@
+import { R } from './globe';
+import { put, type Site } from './sites';
 import {
 	BoxGeometry,
 	BufferGeometry,
@@ -78,12 +80,14 @@ const tail = (parts: number, kind: keyof typeof TAILS) => () =>
 	new TubeGeometry(tailLine(kind), parts, 0.042, 5);
 
 const shapes = {
-	ball: () => new SphereGeometry(1, 13, 9),
+	ball: () => new SphereGeometry(1, 8, 6),
 	/** A coarser ball, for small things. */
 	bead: () => new SphereGeometry(1, 8, 6),
 	/** A finer ball, for what is seen up close. */
-	dot: () => new SphereGeometry(1, 14, 10),
-	skull: () => new SphereGeometry(1, 26, 18),
+	dot: () => new SphereGeometry(1, 9, 6),
+	skull: () => new SphereGeometry(1, 12, 8),
+	helmet: () => new SphereGeometry(1, 20, 14),
+	pack: () => new BoxGeometry(1, 1, 1),
 	face: faceShape,
 	mouth: () => mouthShape(),
 	tongue: () => mouthShape('tongue'),
@@ -166,6 +170,9 @@ export interface Soft {
 	geometry: BufferGeometry;
 }
 
+/** How far from the middle of its planet anyone gets. */
+const REACH = R + 9;
+
 /** Animals that belong to one place. While that is off screen they neither move nor get drawn. */
 export class Troop {
 	node = new Group();
@@ -181,12 +188,28 @@ export class Troop {
 	/** Moves this troop to time `t`. `lit` goes from 0 to 1 once everything has risen. */
 	act: (t: number, lit: number) => void = () => {};
 
-	/** `reach` is how far from `at` they get. Without it they are always drawn. */
+	/** `at` is the middle of their flat map, and `around` that of their planet. Without it they are always drawn. */
 	constructor(
 		at = new Vector3(),
-		private reach = Infinity
+		private around?: Vector3
 	) {
 		this.node.position.copy(at);
+	}
+
+	/** What new things hang on: this troop itself, or the site that they are made for. */
+	base: Object3D = this.node;
+	site: Site | null = null;
+
+	/** Puts everything that `make` adds on a site, whose own measures it uses. */
+	on(site: Site, make: () => void) {
+		const base = new Object3D();
+		const [x, z] = put(site, 0, 0);
+		base.position.set(x, 0, z);
+		base.rotation.y = site.turn ?? 0;
+		this.node.add(base);
+		[this.base, this.site] = [base, site];
+		make();
+		[this.base, this.site] = [this.node, null];
 	}
 
 	/** Hands something over to another troop, with all shapes that hang on it. */
@@ -220,15 +243,13 @@ export class Troop {
 	/** Adds a shape that moves by itself, such as a puff of smoke, and returns the joint it hangs on. */
 	loose(part: Part, color: string, size: Size = [1, 1, 1]) {
 		const o = new Object3D();
-		this.node.add(o);
+		this.base.add(o);
 		this.hang(part, o, color, size);
 		return o;
 	}
 
 	seen(view: Frustum) {
-		return (
-			this.reach === Infinity || view.intersectsSphere(new Sphere(this.node.position, this.reach))
-		);
+		return !this.around || view.intersectsSphere(new Sphere(this.around, REACH));
 	}
 }
 
@@ -330,12 +351,21 @@ export class Crowd {
 	build(
 		material: Material,
 		spark: Material = new MeshBasicMaterial(),
-		skin: Material = new MeshBasicMaterial({ vertexColors: true })
+		skin: Material = new MeshBasicMaterial({ vertexColors: true }),
+		helmet: Material = new MeshBasicMaterial({
+			color: '#bfefff',
+			transparent: true,
+			opacity: 0.18,
+			depthWrite: false
+		}),
+		shade?: Material
 	) {
 		const out = new Group();
 		const special: Partial<Record<Part, Material>> = {
 			shade: new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false }),
-			spark
+			...(shade && { shade }),
+			spark,
+			helmet
 		};
 		for (const part of Object.keys(shapes) as Part[]) {
 			const count = this.troops.reduce((n, t) => n + t.hung.filter(([p]) => p === part).length, 0);

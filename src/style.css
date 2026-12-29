@@ -330,7 +330,7 @@ article h3 {
 .live header a {
 	pointer-events: auto;
 }
-/* Touches here turn the islands, so the browser must not scroll, zoom or select. */
+/* Touches here turn the planets, so the browser must not scroll, zoom or select. */
 .live #stage {
 	position: fixed;
 	inset: 0;
@@ -401,7 +401,7 @@ article h3 {
 
 .live section {
 	position: fixed;
-	/* Drawn as one layer. Without this, Chromium can drop the islands while a clip plays in the card. */
+	/* Drawn as one layer. Without this, Chromium can drop the planets while a clip plays in the card. */
 	opacity: 0.999;
 	z-index: 2;
 	top: 0;
@@ -490,7 +490,7 @@ section h2 + p {
 	display: none;
 }
 
-/* A small button that opens into see-through ones, which move, turn and zoom the islands */
+/* A small button that opens into see-through ones, which move, turn and zoom the planets */
 .live #steer {
 	--key: 38px;
 	position: fixed;
@@ -572,7 +572,7 @@ section h2 + p {
 		}
 	}
 }
-/* Beside it: whether a drag pulls the islands along */
+/* Beside it: whether a drag pulls the planets along */
 .live #grab {
 	--edge: 12px;
 	position: fixed;
@@ -745,7 +745,7 @@ section h2 + p {
 	justify-content: flex-end;
 	padding: 0 20px max(74px, calc(env(safe-area-inset-bottom, 0px) + 62px));
 	background: rgb(1 6 14 / 0.62);
-	/* Gestures go through to the islands. */
+	/* Gestures go through to the planets. */
 	pointer-events: none;
 	transition: background 0.35s;
 	animation: dim 0.6s;
@@ -1218,4 +1218,171 @@ section h2 + p {
 	* {
 		transition: none !important;
 	}
+}
+
+/* ---- space ---- */
+:root {
+	--sky: #050414;
+	--deep: #0b0820;
+	--panel: #17103a;
+	--sand: #ffe98a;
+	--orange: #ffb347;
+	--ink: #f3f0ff;
+	--pixel: 'Pixelify Sans Variable', 'Gabarito Variable', sans-serif;
+}
+.live body {
+	height: 200svh;
+	overflow: hidden auto;
+	scrollbar-width: none;
+}
+#planets {
+	height: 100svh;
+}
+#hero {
+	display: none;
+}
+.live #hero {
+	opacity: 1;
+	visibility: visible;
+	translate: none;
+	transition: none;
+}
+.live #hero {
+	position: relative;
+	inset: auto;
+	width: 100%;
+	height: 100svh;
+	padding: 6vh 6vw 150px;
+	z-index: 3;
+	overflow: hidden;
+	display: grid;
+	grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+	align-items: center;
+	gap: 5vw;
+	max-width: none;
+	background: none;
+	box-shadow: none;
+	pointer-events: auto;
+}
+.live #hero h1 {
+	font: 700 clamp(2.9rem, 7.4vw, 6.4rem)/0.95 var(--pixel);
+	letter-spacing: -0.01em;
+	color: var(--sand);
+}
+#hero .role {
+	margin: 0.7em 0 0.5em;
+	font: 600 clamp(1.25rem, 2.2vw, 1.9rem)/1.2 var(--pixel);
+	color: #7df0d2;
+}
+#hero .who p:last-child {
+	max-width: 34ch;
+	font-size: clamp(1.05rem, 1.35vw, 1.3rem);
+}
+.porthole {
+	justify-self: center;
+	width: min(33vw, 56vh);
+	aspect-ratio: 1;
+	overflow: hidden;
+	clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+	background: #c6cede;
+	padding: 14px;
+}
+.porthole img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	image-rendering: pixelated;
+	object-fit: cover;
+	clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+	background: #46309a;
+}
+#launch {
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	width: 220px;
+	height: 165px;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding-bottom: 14px;
+	color: var(--ink);
+	text-decoration: none;
+	font: 600 1.1rem var(--pixel);
+}
+#launch:focus-visible {
+	outline: 3px solid var(--sand);
+	outline-offset: -6px;
+}
+#home {
+	display: none;
+}
+.live #home {
+	display: block;
+	position: fixed;
+	z-index: 2;
+	top: 18px;
+	left: 18px;
+	min-height: 44px;
+	padding: 8px 16px;
+	border: 0;
+	background: var(--panel);
+	color: var(--ink);
+	font: 600 1rem var(--pixel);
+	cursor: pointer;
+}
+.live header,
+.live #home,
+.live #steer,
+.live #grab,
+.live #dice,
+.live #tour {
+	transition: opacity 0.3s;
+}
+.live:not(.landed) :is(header, #home, #steer, #grab, #dice, #tour) {
+	opacity: 0;
+	visibility: hidden;
+}
+.live header h2 {
+	font: 700 clamp(1.6rem, 0.8rem + 3.4vmin, 2.9rem)/1.05 var(--pixel);
+}
+.live header nav a {
+	font-family: var(--pixel);
+	border-radius: 0;
+}
+.live header h2 a {
+	text-decoration: none;
+}
+@media (max-width: 720px) {
+	.live #hero {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto auto;
+		align-content: center;
+		gap: 22px;
+		padding: 28px 24px 170px;
+	}
+	.live #home {
+		top: auto;
+		bottom: 18px;
+	}
+	.porthole {
+		order: -1;
+		justify-self: start;
+		width: min(58vw, 34vh);
+		padding: 9px;
+	}
+	.live #hero h1 {
+		font-size: clamp(2.7rem, 13.5vw, 4rem);
+	}
+}
+#launch span {
+	opacity: calc(1 - var(--fly, 0) * 8);
+}
+.tag.behind {
+	opacity: 0;
+	visibility: hidden;
+}
+#town {
+	image-rendering: pixelated;
 }

@@ -1,4 +1,5 @@
 import '@fontsource-variable/gabarito/wght.css';
+import '@fontsource-variable/pixelify-sans';
 import './style.css';
 import { gallery } from './gallery';
 import { steer } from './steer';
@@ -20,7 +21,7 @@ function whereTo(): { place: string; item: HTMLElement | null } {
 	};
 }
 
-/** Set once the islands can be drawn. They rest while a picture covers them. */
+/** Set once the planets can be drawn. They rest while a picture covers them. */
 let rest = (_: boolean) => {};
 
 async function open() {
@@ -92,7 +93,7 @@ async function open() {
 		const { place, item } = whereTo();
 		root.dataset.place = place;
 		root.classList.toggle('inside', place !== 'town');
-		// Only the labels of this island show.
+		// Only the labels of this planet show.
 		for (const tag of document.querySelectorAll<HTMLElement>('.tag'))
 			tag.classList.toggle(
 				'here',
@@ -106,7 +107,6 @@ async function open() {
 		town.go(place, item?.id);
 		// An address that shows the hands again
 		if (location.hash === '#gestures') tour?.start();
-		window.scrollTo(0, 0);
 		const section = sections.find((s) => s.id === place);
 		section?.scrollTo({ top: 0 });
 		// Back in the list, the keyboard goes on from the item that was open.
@@ -127,6 +127,42 @@ async function open() {
 		if (e.key === 'ArrowRight') town.spin(0.35);
 	});
 	route();
+	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	// Scrolling from the hero down to the planets flies the rocket
+	const follow = () => {
+		const k = Math.min(1, scrollY / innerHeight);
+		root.style.setProperty('--fly', String(k));
+		root.classList.toggle('landed', k > 0.97);
+		town.fly(k);
+	};
+	addEventListener('scroll', follow, { passive: true });
+	addEventListener('resize', follow);
+	/** Counts the flights, so that a new one ends the one before. */
+	let going = 0;
+	const glide = (to: number) => {
+		const from = scrollY;
+		const start = performance.now();
+		const id = ++going;
+		const long = calm ? 1 : 2600;
+		const step = (now: number) => {
+			if (id !== going) return;
+			const t = Math.min(1, (now - start) / long);
+			const e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+			scrollTo({ top: from + (to - from) * e, behavior: 'instant' });
+			if (t < 1) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
+	};
+	$('#launch').addEventListener('click', (e) => {
+		e.preventDefault();
+		glide(innerHeight);
+	});
+	$('#home').addEventListener('click', () => {
+		location.hash = 'town-square';
+		glide(0);
+	});
+	if (whereTo().place !== 'town') scrollTo(0, innerHeight);
+	follow();
 	// From here on panels may slide. Before this they would slide out of view as the page opens.
 	requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('settled')));
 	Object.assign(window, { mindPalace: town });

@@ -47,6 +47,8 @@ export class Thing {
 export interface Lying {
 	at: Size;
 	turn: Size;
+	/** What that is measured from. Left out, it is the middle of the planet's flat map. */
+	on?: Object3D;
 }
 
 /** Something that monkeys carry around and give to each other. It is one object that changes hands. */
@@ -67,8 +69,9 @@ export class Item extends Thing {
 		cover: string = ink.red
 	) {
 		super();
+		home.on = troop.base;
 		this.lies = home;
-		troop.node.add(this.node);
+		home.on.add(this.node);
 		// Everything is above the hand that holds it
 		if (kind === 'banana') {
 			const [at, turn]: Size[] = [
@@ -95,14 +98,14 @@ export class Item extends Thing {
 	lay(where: Lying, t: number, on = this.troop) {
 		this.holder = null;
 		this.lies = where;
-		this.hang(on.node, t);
+		this.hang(where.on ?? on.node, t);
 	}
 
 	/** Another one comes up from below, where nobody sees it. */
 	renew(t: number) {
 		const [x, y, z] = this.home.at;
 		this.left = 1;
-		this.troop.node.add(this.node);
+		this.home.on!.add(this.node);
 		this.node.position.set(x, y - 0.3, z);
 		this.node.rotation.set(...this.home.turn);
 		this.node.scale.setScalar(SIZE);

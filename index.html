@@ -2,24 +2,23 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<title>Avin's islands</title>
-		<meta
-			name="claude:search"
-			content="A personal site drawn as two jungle islands floating in a night sky, joined by rope bridges and full of monkeys: an open-air workshop that holds projects and an open-air library that holds notes. Everything rises into place when the page opens. Visitors spin and zoom the islands, tap one to look closer and read, and press a macaw carrying a monkey with a glass ball of dice to change the colours."
-		/>
+		<title>Avin's planets</title>
 		<meta
 			name="description"
-			content="Avin's projects and notes, kept on two islands in the sky: a workshop where monkeys build things and a library where they read."
+			content="Avin's projects and notes, kept on two small planets: a workshop where monkeys in space suits build things and a library where they read."
 		/>
 		<!-- What a shared link shows. The picture needs its full address: change it if the site moves to a domain of its own. -->
-		<meta property="og:title" content="Avin's islands" />
-		<meta property="og:description" content="Projects and notes, kept on two islands in the sky." />
+		<meta property="og:title" content="Avin's planets" />
+		<meta
+			property="og:description"
+			content="Projects and notes, kept on two small planets full of monkeys."
+		/>
 		<meta property="og:type" content="website" />
 		<meta property="og:image" content="https://avindesilva.github.io/portfolio/preview.jpg" />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="theme-color" content="#071c33" />
-		<!-- Keeps the projects closed until it is known if the islands can be drawn, so their pictures aren't loaded too early. -->
+		<!-- Keeps the projects closed until it is known if the planets can be drawn, so their pictures aren't loaded too early. -->
 		<script>
 			document.documentElement.classList.add('opening');
 		</script>
@@ -28,8 +27,29 @@
 		<link rel="manifest" href="./site.webmanifest" />
 	</head>
 	<body>
+		<div id="hero" role="region" aria-label="About Avin">
+			<div class="who">
+				<h1>Avin deSilva</h1>
+				<p class="role">Aerospace Engineer with a background in Computer Science</p>
+				<p>
+					I build things on the side: a coach for Pokémon TCG Live games, a payback calculator for
+					growth stocks and a map of flood and cancer risk for Houston homes.
+				</p>
+			</div>
+			<div class="porthole">
+				<img
+					src="./src/assets/me.png"
+					width="170"
+					height="170"
+					alt="Avin, smiling, in a navy suit and tie"
+				/>
+			</div>
+			<a id="launch" href="#planets"><span>See my projects</span></a>
+		</div>
+		<div id="planets"></div>
+		<button id="home" type="button">Back up</button>
 		<header>
-			<h1><a href="#town-square">Avin's islands</a></h1>
+			<h2><a href="#town-square">Avin's planets</a></h2>
 			<div class="doors">
 				<nav aria-label="Places">
 					<a href="#workshop">Projects</a>
@@ -63,7 +83,7 @@
 
 		<main>
 			<section id="workshop" aria-labelledby="workshop-title" tabindex="-1">
-				<a class="close" href="#town-square">Back to the islands</a>
+				<a class="close" href="#town-square">Back to the planets</a>
 				<h2 id="workshop-title">Workshop</h2>
 				<p>Things I've built, each on its own bench.</p>
 				<ul class="list">
@@ -296,7 +316,7 @@
 			</section>
 
 			<section id="library" aria-labelledby="library-title" tabindex="-1">
-				<a class="close" href="#town-square">Back to the islands</a>
+				<a class="close" href="#town-square">Back to the planets</a>
 				<h2 id="library-title">Library</h2>
 				<p>Notes on books, lectures and anything interesting.</p>
 				<p class="empty">

@@ -1,11 +1,12 @@
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3, type Object3D } from 'three';
 import type { Size, Troop } from './crowd';
 import { smooth } from './ease';
 import { lasts, SHUFFLE, shuffled, turning, walked, wrap } from './gait';
 import type { Item, Lying } from './items';
 import { seeded } from './kit';
 import { climbing, descending, downAt, holdAt, type Hold, type Hop } from './ladder';
-import { floorAt, ground, loads, onBridge, STEP } from './map';
+import { aboard, DOORS, faces, nextRide, type Aboard, type Port, type Ride } from './ferry';
+import { bearing, far as apart, NORTH, towards } from './globe';
 import { PACE, SIZE, type Monkey, type Stance } from './monkey';
 import type { Room } from './room';
 import { leap, Trails, type Climb, type Need, type Spot, type Trail } from './spots';
@@ -45,7 +46,9 @@ const ANSWERED = 3.25;
 /** Seconds after which someone who finds no way looks at every spot, and at longer ways. */
 const STUCK = 15;
 /** Seconds for which someone looks for a way to another island, before it stays on this one. */
-const ROAM = 12;
+const ROAM = 75;
+/** Longest that someone stands beside the rocket before it can get in. */
+const WAITS = 2.5;
 /** How likely it is that someone goes there next, and how much more for each one who is here too many, and with something to take along. */
 const ROAMS = { usual: 0.3, each: 0.15, item: 0.3 };
 /** Seconds after which a visitor stops waiting for a spot. */
@@ -113,12 +116,12 @@ const ONTO = 1.1;
 /** How the hand turns that holds a tool while its owner talks. */
 const TIPPED = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.9);
 
-const length = (way: Vector3[]) =>
-	way.reduce((sum, p, i) => sum + (i ? p.distanceTo(way[i - 1]) : 0), 0);
+const length = (way: { x: number; z: number }[]) =>
+	way.reduce((sum, p, i) => sum + (i ? apart(p, way[i - 1]) : 0), 0);
 
 /** Whether two monkeys touch. `tails` counts the tail that each drags behind itself. */
 export function touch(a: Place, b: Place, tails = false, apart = APART) {
-	const [dx, dz] = [b.x - a.x, b.z - a.z];
+	const [dx, dz] = towards(a, b);
 	const far = Math.hypot(dx, dz);
 	const over = Math.abs((a.y ?? 0) - (b.y ?? 0));
 	if (over > OVER.head) return false;
@@ -130,17 +133,16 @@ export function touch(a: Place, b: Place, tails = false, apart = APART) {
 		const side = Math.abs(x * Math.cos(facing) - z * Math.sin(facing));
 		return back > 0 && back < TAIL.long + 0.3 && side < TAIL.room;
 	};
-	return behind(dx, dz, a.facing) || behind(-dx, -dz, b.facing);
+	return behind(dx, dz, a.facing) || behind(...towards(b, a), b.facing);
 }
 
-/** A way in short steps, and how long it is up to each. */
+/** A way in short steps, each from one place to another on the same map, and how long it is up to the end of each. */
 interface Path {
-	x: number[];
-	z: number[];
+	steps: { x: number; z: number; dx: number; dz: number }[];
 	far: number[];
 }
 
-/** One piece of a trip: a walk without sharp corners, a turn on the spot, or a ladder. */
+/** One piece of a trip: a walk without sharp corners, a turn on the spot, a ladder, or a flight. */
 interface Leg {
 	from: number;
 	long: number;
@@ -148,6 +150,7 @@ interface Leg {
 	path?: Path;
 	/** The ladder, and whether the way is up. */
 	climb?: Rungs;
+	ride?: Ride;
 	at: Place;
 	turn: number;
 	/** What the feet have done before this. */
@@ -163,18 +166,20 @@ interface Rungs extends Climb {
 	up: boolean;
 }
 
-/** A way over a bridge to those who live on the other side of it. */
-interface Bridge {
+/** The rocket to those who live on the other planet. */
+interface Line {
 	life: Life;
-	/** The points of the trails here and there that it joins. */
-	from: string;
-	to: string;
+	/** Where it leaves from. */
+	port: Port;
 }
-/** From when on someone on a trip belongs to those on the other side of the bridge. */
+/** From when on someone on a trip belongs to those on the other planet. */
 interface Crossing {
 	life: Life;
 	t: number;
 }
+/** The seat of the rocket for those who live here, and the points of the trails where they get in and out. */
+const SEAT = 1;
+const GATE = `pad${DOORS[SEAT]}`;
 
 /** The whole way from one place to another, known in advance to the second. */
 class Trip {
@@ -192,14 +197,15 @@ class Trip {
 		private size: number,
 		/** The ladders that lead down from its place and up to the other one, and how high the ground is. */
 		{ down, up }: { down?: Climb; up?: Climb } = {},
-		ground: (x: number, z: number) => number = floorAt
+		ground: (x: number, z: number) => number = () => 0,
+		/** The flight to another planet, and the way to go on there. */
+		flight?: { port: Port; points: { x: number; z: number }[] }
 	) {
 		this.walks = start + HOP;
 		let clock = this.walks;
-		const way = points.filter(
-			(p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) > 0.02
-		);
-		const heading = (i: number) => Math.atan2(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
+		const real = (points: { x: number; z: number }[]) =>
+			points.filter((p, i) => !i || apart(p, points[i - 1]) > 0.02);
+		const way = real(points);
 		/** As far as it can turn from one way to another in a jump, if there is one. */
 		const spin = (a: number, b: number, jumps: boolean) =>
 			jumps ? Math.max(-SPIN, Math.min(SPIN, wrap(b - a))) : 0;
@@ -229,7 +235,8 @@ class Trip {
 			clock += long;
 			y = up ? top : undefined;
 		};
-		if (!down && way.length > 1) facing += spin(facing, heading(0), leap(origin, way[0]) > 0);
+		if (!down && way.length > 1)
+			facing += spin(facing, bearing(way[0], way[1]), leap(origin, way[0]) > 0);
 		let phase = 0;
 		const turnTo = (at: { x: number; z: number }, to: number) => {
 			const turn = wrap(to - facing);
@@ -242,29 +249,48 @@ class Trip {
 			facing = to;
 		};
 		if (down) ladder(down, false);
-		for (let i = 0; i < way.length - 1;) {
-			// As far as it goes without a sharp corner
-			let last = i + 1;
-			while (last < way.length - 1 && Math.abs(wrap(heading(last) - heading(last - 1))) < SHARP)
-				last++;
-			turnTo(way[i], heading(i));
-			const path = this.round(way.slice(i, last + 1));
-			const whole = path.far[path.far.length - 1];
-			const steps = whole / this.pace;
-			const long = lasts(whole, SPEED);
-			this.legs.push({
-				from: clock,
-				long,
-				path,
-				at: { x: way[i].x, z: way[i].z, facing },
-				turn: 0,
-				phase,
-				steps
-			});
-			clock += long;
-			phase += steps;
-			facing = heading(last - 1);
-			i = last;
+		/** How far the way turns at a point of it. */
+		const corner = (way: { x: number; z: number }[], i: number) =>
+			wrap(bearing(way[i], way[i + 1]) - came(way[i - 1], way[i]));
+		const walk = (way: { x: number; z: number }[]) => {
+			for (let i = 0; i < way.length - 1;) {
+				// As far as it goes without a sharp corner
+				let last = i + 1;
+				while (last < way.length - 1 && Math.abs(corner(way, last)) < SHARP) last++;
+				turnTo(way[i], bearing(way[i], way[i + 1]));
+				const path = this.round(way.slice(i, last + 1));
+				const whole = path.far[path.far.length - 1];
+				const steps = whole / this.pace;
+				const long = lasts(whole, SPEED);
+				this.legs.push({
+					from: clock,
+					long,
+					path,
+					at: { x: way[i].x, z: way[i].z, facing },
+					turn: 0,
+					phase,
+					steps
+				});
+				clock += long;
+				phase += steps;
+				facing = came(way[last - 1], way[last]);
+				i = last;
+			}
+		};
+		walk(way);
+		if (flight) {
+			const { port, points: rest } = flight;
+			turnTo(way[way.length - 1], faces(SEAT, false));
+			const ride = nextRide(port, SEAT, clock);
+			this.waits = ride.boards - clock;
+			this.ride = ride;
+			clock = ride.ends;
+			const from = ride.boards;
+			const at = { ...way[way.length - 1], facing };
+			this.legs.push({ from, long: clock - from, ride, at, turn: 0, phase, steps: 0 });
+			facing = faces(SEAT, true);
+			walk(real(rest));
+			way.push(...rest);
 		}
 		if (up) ladder(up, true);
 		const end = up ? { x: (up.onto ?? up.top)[0], z: (up.onto ?? up.top)[2] } : way[way.length - 1];
@@ -272,8 +298,11 @@ class Trip {
 		this.end = Math.ceil(clock / BEAT) * BEAT;
 	}
 
-	/** Whom it leads to over a bridge, if it does. */
+	/** Whom it leads to on another planet, if it does. */
 	over?: Crossing;
+	/** The flight there, and how long it has to wait for that. */
+	ride?: Ride;
+	waits = 0;
 
 	/** The same trip, seen from somewhere else. Only its end is walked there, so ladders on the way down stay behind. */
 	moved(dx: number, dz: number): Trip {
@@ -282,8 +311,7 @@ class Trip {
 			...leg,
 			at: to(leg.at),
 			path: leg.path && {
-				x: leg.path.x.map((x) => x + dx),
-				z: leg.path.z.map((z) => z + dz),
+				steps: leg.path.steps.map(to),
 				far: leg.path.far
 			}
 		}));
@@ -299,37 +327,38 @@ class Trip {
 		return (PACE * this.size) / SIZE;
 	}
 
-	private round(points: { x: number; z: number }[]) {
-		const [x, z]: number[][] = [[], []];
-		const add = (px: number, pz: number) => void (x.push(px), z.push(pz));
-		add(points[0].x, points[0].z);
+	private round(points: { x: number; z: number }[]): Path {
+		const all = [points[0]];
 		for (let i = 1; i < points.length - 1; i++) {
-			const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
-			const before = Math.hypot(b.x - a.x, b.z - a.z);
-			const after = Math.hypot(c.x - b.x, c.z - b.z);
+			// Seen from the corner, on its map
+			const b = points[i];
+			const [ax, az] = towards(b, points[i - 1]);
+			const [cx, cz] = towards(b, points[i + 1]);
+			const before = Math.hypot(ax, az);
+			const after = Math.hypot(cx, cz);
 			const cut = Math.min(ROUND, before / 2, after / 2);
 			for (let k = 0; k <= 8; k++) {
 				const u = k / 8;
-				const [p, q, r] = [(1 - u) ** 2, 2 * u * (1 - u), u * u];
-				const mix = (from: number, corner: number, to: number) =>
-					p * (corner + ((from - corner) * cut) / before) +
-					q * corner +
-					r * (corner + ((to - corner) * cut) / after);
-				add(mix(a.x, b.x, c.x), mix(a.z, b.z, c.z));
+				const [p, r] = [((1 - u) ** 2 * cut) / before, (u * u * cut) / after];
+				all.push({ x: b.x + ax * p + cx * r, z: b.z + az * p + cz * r });
 			}
 		}
-		const end = points[points.length - 1];
-		add(end.x, end.z);
-		const far = [0];
-		for (let i = 1; i < x.length; i++)
-			far.push(far[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
-		return { x, z, far };
+		all.push(points[points.length - 1]);
+		const path: Path = { steps: [], far: [] };
+		let far = 0;
+		for (let i = 1; i < all.length; i++) {
+			const { x, z } = all[i - 1];
+			const [dx, dz] = towards(all[i - 1], all[i]);
+			path.steps.push({ x, z, dx, dz });
+			path.far.push((far += Math.hypot(dx, dz)));
+		}
+		return path;
 	}
 
 	/** Where it is at time `t`, with what its feet do then and how much they do it, from 0 to 1. */
 	at(t: number, to: Place & Moving) {
 		to.phase = to.effort = 0;
-		to.ladder = undefined;
+		to.ladder = to.aboard = undefined;
 		const { legs } = this;
 		if (!legs.length) return Object.assign(to, this.origin);
 		let leg = legs[0];
@@ -338,6 +367,12 @@ class Trip {
 		to.y = at.y;
 		const time = Math.min(long, Math.max(0, t - leg.from));
 		if (climb) return onLadder(climb, time, long, to);
+		if (leg.ride && t < leg.from + long) {
+			to.aboard = aboard(t, leg.ride);
+			const { x, y, z, facing } = to.aboard;
+			return Object.assign(to, { x, y, z, facing });
+		}
+		if (leg.ride) return Object.assign(to, leg.at);
 		if (!path) {
 			const k = smooth(time / long);
 			to.x = at.x;
@@ -354,7 +389,7 @@ class Trip {
 		const around = Math.max(0.01, Math.min(AROUND, gone, whole - gone));
 		const back = along(path, gone - around, { x: 0, z: 0 });
 		const front = along(path, gone + around, { x: 0, z: 0 });
-		to.facing = Math.atan2(front.x - back.x, front.z - back.z);
+		to.facing = came(back, to) + wrap(bearing(to, front) - came(back, to)) / 2;
 		to.phase = leg.phase + gone / this.pace;
 		to.effort = effort;
 		return to;
@@ -367,6 +402,8 @@ interface Moving {
 	effort?: number;
 	/** `hold` is how it holds on, `hop` how it hops off, and `pull` how far it has got from there over the edge. */
 	ladder?: Climb & { hold: Hold; hop?: Hop; pull: number };
+	/** What it does in the rocket. */
+	aboard?: Aboard;
 }
 
 /** How many seconds a ladder takes. */
@@ -401,14 +438,21 @@ function onLadder(climb: Rungs, time: number, long: number, to: Place & Moving) 
 	return to;
 }
 
+/** Which way someone faces who comes from one place to another, on the map of the second one. */
+function came(from: { x: number; z: number }, to: { x: number; z: number }) {
+	const [x, z] = towards(to, from);
+	return Math.atan2(-x, -z);
+}
+
 /** The point on a way after this distance. */
-function along<P extends { x: number; z: number }>(path: Path, gone: number, to: P) {
-	const { x, z, far } = path;
-	let i = 1;
+function along<P extends { x: number; z: number }>({ steps, far }: Path, gone: number, to: P) {
+	let i = 0;
 	while (i < far.length - 1 && far[i] < gone) i++;
-	const k = Math.min(1, Math.max(0, (gone - far[i - 1]) / (far[i] - far[i - 1] || 1)));
-	to.x = x[i - 1] + (x[i] - x[i - 1]) * k;
-	to.z = z[i - 1] + (z[i] - z[i - 1]) * k;
+	const before = i ? far[i - 1] : 0;
+	const k = Math.min(1, Math.max(0, (gone - before) / (far[i] - before || 1)));
+	const { x, z, dx, dz } = steps[i];
+	to.x = x + dx * k;
+	to.z = z + dz * k;
 	return to;
 }
 
@@ -439,7 +483,7 @@ class Resident {
 	/** Something that it takes from somewhere, or puts down there, and since when. */
 	errand: { item: Item; to: Lying | null; from: number } | null = null;
 	/** Where and when it took something out over a rim, and until when it keeps that high. */
-	taken: { at: Size; from: number; until: number } | null = null;
+	taken: { at: Size; on?: Object3D; from: number; until: number } | null = null;
 	/** Since when it has been eating what it holds. */
 	meal: number | null = null;
 	/** Where the left hand is for all that, seen from the body: where it goes, how far it has got, and how much it counts. */
@@ -540,6 +584,8 @@ class Resident {
 			this.from = null;
 			trip.at(t, now);
 			if (now.ladder) return this.climb(now.ladder);
+			if (now.aboard) return sitAboard(who, now.aboard);
+			if (trip.ride) who.root.scale.setScalar(who.size);
 			who.stride(now.phase!, this.aside);
 			who.curl(...CARRY);
 			who.swing(0, now.phase!);
@@ -708,15 +754,20 @@ class Resident {
 		const at = wants ?? spot;
 		if (!trip || !at) return 0;
 		// Seen from here, a spot on another island is only known as the end of the trip
-		const to = trip.over ? trip.goal : placeOf(at);
+		const to = trip.over ? this.heads(trip, t) : placeOf(at);
 		this.where(t, now);
-		const [x, z] = [to.x - now.x, to.z - now.z];
+		const [x, z] = towards(now, to);
 		// Something behind it can't be seen, so the head comes round with the body
 		const turn =
 			Math.sin(wrap(Math.atan2(x, z) - now.facing)) * 0.8 * (1 - Math.abs(Math.sin(this.aside))) -
 			// Sideways it looks where it goes
 			Math.sin(this.aside) * 0.95;
 		return turn * smooth(Math.hypot(x, z) / 0.8) * smooth((trip.end - t) / 0.5);
+	}
+
+	/** What it looks at on its way to another planet: the rocket, and later its place there. */
+	private heads(trip: Trip, t: number) {
+		return t < trip.ride!.lands ? { x: 0, z: NORTH } : trip.goal;
 	}
 
 	/** Turns to whoever asks, or to where it goes next, while it is still at a spot. */
@@ -740,7 +791,7 @@ class Resident {
 				? null
 				: goal
 					? trip?.over
-						? trip.goal
+						? this.heads(trip, t)
 						: placeOf(goal)
 					: talk
 						? about && talk.talk.points(t, talk.side)
@@ -754,7 +805,7 @@ class Resident {
 		const most = spot?.job.swivel ?? (spot && stands && free && (talk || guest) ? 1 : 0);
 		/** How far something is to its side, and how much of that the body turns. */
 		const aside = (at: { x: number; z: number }) => {
-			const far = wrap(Math.atan2(at.x - stays.x, at.z - stays.z) - stays.facing);
+			const far = wrap(bearing(stays, at) - stays.facing);
 			return [far, Math.sign(far) * Math.max(0, Math.min(most, Math.abs(far) - 0.5))];
 		};
 		if (to) {
@@ -812,7 +863,7 @@ class Resident {
 			const [far, body] = about ? aside(about) : [0, 0];
 			// It doesn't poke the other one, or whoever is there
 			const reach = (at: { x: number; z: number }) => {
-				const [x, z] = [at.x - stays.x, at.z - stays.z];
+				const [x, z] = towards(stays, at);
 				const beside = Math.abs(wrap(Math.atan2(x, z) - stays.facing - far));
 				return beside < 0.9 ? (Math.hypot(x, z) - 0.62) / who.size : Infinity;
 			};
@@ -843,7 +894,7 @@ class Resident {
 			let long = room.free(x, z, dx, dz, SWEEP.long, 0.1);
 			for (const o of all) {
 				if (o === me) continue;
-				const [ox, oz] = [o.x - x, o.z - z];
+				const [ox, oz] = towards({ x, z }, o);
 				const ahead = ox * dx + oz * dz;
 				const beside = Math.abs(ox * dz - oz * dx);
 				if (ahead > 0 && beside < 0.5) long = Math.min(long, Math.max(0, ahead - 0.45));
@@ -867,7 +918,7 @@ class Resident {
 		// Not all at the same moment
 		const it = sight?.(t - (residents.indexOf(this) % 4) * 0.35);
 		if (!it) return null;
-		const turn = wrap(Math.atan2(it.x - stays.x, it.z - stays.z) - stays.facing);
+		const turn = wrap(bearing(stays, it) - stays.facing);
 		return Math.abs(turn) < 1.3 ? it : null;
 	}
 
@@ -935,19 +986,21 @@ class Resident {
 	private handle(t: number): Vector3 | null {
 		const { who, talk, errand, meal, holds, spot } = this;
 		const { node } = who.troop;
-		const seen = (p: Vector3) => {
+		const seen = (p: Vector3, on: Object3D = node) => {
 			who.body.updateWorldMatrix(true, false);
-			return who.body.worldToLocal(node.localToWorld(p));
+			on.updateWorldMatrix(true, false);
+			return who.body.worldToLocal(on.localToWorld(p));
 		};
 		if (errand) {
-			hand.set(...(errand.to ?? errand.item.lies).at);
+			const { at, on } = errand.to ?? errand.item.lies;
+			hand.set(...at);
 			if (spot?.job.rim) hand.y += t < errand.from + REACH.over ? REACH.high : 0.08;
-			return seen(hand);
+			return seen(hand, on);
 		}
 		if (holds && this.taken) {
 			// Out of the cart the way it came: up, back to the chest, and lower only on the way
-			const { at, from, until } = this.taken;
-			if (t < from + LIFT) return seen(hand.set(at[0], at[1] + REACH.high, at[2]));
+			const { at, on, from, until } = this.taken;
+			if (t < from + LIFT) return seen(hand.set(at[0], at[1] + REACH.high, at[2]), on);
 			if (t < until) return hand.set(...AT_CHEST);
 			this.taken = null;
 		}
@@ -956,7 +1009,8 @@ class Resident {
 			// Half way, at the height of their chests. The one who gets it takes it further up
 			const high = (o: Monkey) => o.root.position.y + o.body.position.y * o.size;
 			const y = (high(who) + high(other)) / 2 + 0.3 + (talk.side ? 0 : 0.24);
-			return seen(hand.set((stays.x + this.stays.x) / 2, y, (stays.z + this.stays.z) / 2));
+			const [dx, dz] = towards(this.stays, stays);
+			return seen(hand.set(this.stays.x + dx / 2, y, this.stays.z + dz / 2));
 		}
 		if (!holds) return null;
 		if (meal === null) {
@@ -984,7 +1038,7 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 		let right = room.free(x, z, -dx, -dz, SIDES);
 		for (const o of others) {
 			o.where(t, there);
-			const [ox, oz] = [there.x - x, there.z - z];
+			const [ox, oz] = towards(at, there);
 			if (there.y !== undefined || Math.abs(ox * dz - oz * dx) > 0.5) continue;
 			const beside = ox * dx + oz * dz;
 			if (beside > 0) left = Math.min(left, beside - BROAD);
@@ -998,14 +1052,14 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 		} else parts.push({ from: t, to: t, side: left - right });
 	}
 	/** Which side to face for less of a turn from or to the way it faces at an end of the trip. */
-	const towards = (facing: number, t: number) =>
+	const sideOf = (facing: number, t: number) =>
 		Math.sin(facing - trip.at(t, at).facing) < 0 ? -1 : 1;
 	const pick = ({ from, to, side }: (typeof parts)[number]) => {
 		// The front needs more room than the back
 		if (Math.abs(side) > ((to - from) / 0.1) * 0.12) return side;
 		return trip.end - to < STRAIGHT
-			? towards(trip.goal.facing, to)
-			: towards(trip.origin.facing, from);
+			? sideOf(trip.goal.facing, to)
+			: sideOf(trip.origin.facing, from);
 	};
 	// On a ladder it faces the rungs
 	const down = trip.legs.find(({ climb }) => climb && !climb.up);
@@ -1018,6 +1072,20 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 			to: Math.min(end, part.to + ASIDE)
 		}))
 		.filter(({ from, to }) => to - from > 2 * ASIDE);
+}
+
+/** Poses someone who gets into the rocket, sits in it or gets out. */
+export function sitAboard(who: Monkey, { x, y, z, facing, sits, leans, size }: Aboard) {
+	who.stand();
+	const stood = who.stance();
+	who.sit(0);
+	who.ease(stood, sits);
+	who.curl(0.9, -0.2, 0.2);
+	who.tuck(1, 0);
+	who.look(0.5 * (1 - sits), 0, 0.7);
+	who.place(x, y, z, facing);
+	who.root.quaternion.premultiply(leans);
+	who.root.scale.setScalar(who.size * size);
 }
 
 /** How someone eats a banana, `s` seconds after it began: how close it is to the mouth, and how much is left. */
@@ -1033,8 +1101,9 @@ function eating(s: number) {
 function between(a: Place, b: Place, k: number, to: Place) {
 	const s = smooth(k);
 	const { x, z, facing } = a;
-	to.x = x + (b.x - x) * s;
-	to.z = z + (b.z - z) * s;
+	const [dx, dz] = towards(a, b);
+	to.x = x + dx * s;
+	to.z = z + dz * s;
 	to.facing = facing + wrap(b.facing - facing) * s;
 	to.y =
 		a.y === undefined && b.y === undefined ? undefined : (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * s;
@@ -1046,17 +1115,17 @@ function between(a: Place, b: Place, k: number, to: Place) {
  * once it knows a way on which it meets nobody, so nobody ever has to stop or step aside on the way.
  */
 export class Life {
-	/** Those who are here now. Whoever crosses a bridge joins the others half way. */
+	/** Those who are here now. Whoever flies here joins the others half way. */
 	readonly residents: Resident[] = [];
 	/** Who else is there but never moves. Whoever is up on something needs less room. */
 	fixtures: (Place & { apart?: number })[] = [];
 	/** How much room there is between things here. Only poses need it. */
 	room: Room | null = null;
 	/** How high the ground of the island is at a place. */
-	land = floorAt;
+	land: (x: number, z: number) => number = () => 0;
 	/** The life on all islands, in the order in which they decide. */
 	private world: Life[] = [this];
-	private bridges: Bridge[] = [];
+	private lines: Line[] = [];
 	/** How many live here at first. */
 	private home = 0;
 	/** Something further away that those who can see it look up at, while there is something to see. */
@@ -1084,24 +1153,18 @@ export class Life {
 		this.trails = new Trails([{ id: '', at: new Vector3(), trail }]);
 	}
 
-	/** Lets monkeys walk between islands. Each bridge leads one way, from one point of the trails to another. */
-	static join(world: Life[], bridges: { from: [Life, string]; to: [Life, string] }[]) {
-		for (const life of world) life.world = world;
-		for (const { from, to } of bridges)
-			from[0].bridges.push({ life: to[0], from: from[1], to: to[1] });
+	/** Lets monkeys fly between planets. */
+	static join(world: Record<Port, Life>) {
+		const all = Object.entries(world) as [Port, Life][];
+		for (const [port, life] of all) {
+			life.world = all.map(([, one]) => one);
+			life.lines = all.filter(([to]) => to !== port).map(([, to]) => ({ life: to, port }));
+		}
 	}
 
-	/** How high the ground or the bridge is at a place. */
+	/** How high the ground is at a place. */
 	floor(x: number, z: number) {
-		const { middle } = this;
-		const [wx, wz] = [x + middle.x, z + middle.z];
-		return onBridge(wx, wz, STEP) ? ground(wx, wz) - middle.y : this.land(x, z);
-	}
-
-	/** Lets the planks of the bridges sink under those who walk there. */
-	tread() {
-		for (const { trip, who } of this.residents)
-			if (trip) loads.add(hand.copy(who.root.position).add(this.middle));
+		return this.land(x, z);
 	}
 
 	/** Everyone on all islands. */
@@ -1219,7 +1282,7 @@ export class Life {
 		this.troop.pass(item.node, to.troop);
 	}
 
-	/** Half way over a bridge someone joins those on the other side, with all it has. */
+	/** Half way through a flight someone joins those on the other side, with all it has. */
 	private hand(one: Resident, trip: Trip, to: Life) {
 		const { residents } = this;
 		residents.splice(residents.indexOf(one), 1);
@@ -1236,7 +1299,9 @@ export class Life {
 		if (errand && t >= errand.from + (spot?.job.rim ? REACH.fetch : FETCH)) {
 			const { item, to } = errand;
 			const over = !to && spot?.job.rim && one.trip;
-			one.taken = over ? { at: item.lies.at, from: t, until: one.trip!.start + HOP } : null;
+			one.taken = over
+				? { at: item.lies.at, on: item.lies.on, from: t, until: one.trip!.start + HOP }
+				: null;
 			if (to) item.lay(to, t, this.troop);
 			else item.give(one.who, t);
 			one.holds = to ? null : item;
@@ -1298,7 +1363,7 @@ export class Life {
 	/** Gets those around someone who can't get past them to move on. */
 	private crowd(one: Resident, t: number) {
 		for (const o of this.residents) {
-			const near = Math.hypot(o.stays.x - one.stays.x, o.stays.z - one.stays.z) < 2.2;
+			const near = apart(o.stays, one.stays) < 2.2;
 			// Whoever is about to be asked stays for that
 			const asked = o.spot && this.at(o.spot).some((other) => other !== o && other !== one);
 			if (o.spot && !o.trip && near && !asked) o.until = Math.min(o.until, t);
@@ -1318,7 +1383,7 @@ export class Life {
 		);
 		if (!empty) return;
 		const goal = placeOf(empty);
-		const far = ({ stays }: Resident) => Math.hypot(stays.x - goal.x, stays.z - goal.z);
+		const far = ({ stays }: Resident) => apart(stays, goal);
 		const free = residents
 			.filter(
 				(one) => !one.trip && !one.wants && !one.guest && !one.talk && !one.busy && !kept(one)
@@ -1363,7 +1428,7 @@ export class Life {
 			// One thing leads to another
 			((one.spot ?? one.past[0])?.job.next?.includes(spot.job.name) ? 0.9 : 0) -
 			(past < 0 ? 0 : 1 - past * 0.3) -
-			Math.hypot(at.x - from.x, at.z - from.z) * 0.04 +
+			apart(at, from) * 0.015 +
 			this.rand() * 0.6
 		);
 	}
@@ -1377,7 +1442,7 @@ export class Life {
 
 	/** How likely it is that whoever leaves this spot goes to another island. */
 	private urge(here: Spot) {
-		if (!this.bridges.length) return 0;
+		if (!this.lines.length) return 0;
 		const living = this.everyone.filter(
 			({ trip, who }) => (trip?.over?.life ?? who.troop.life) === this
 		).length;
@@ -1395,8 +1460,11 @@ export class Life {
 
 	/** Looks for a way to a free spot on another island, and takes something along. */
 	private roam(one: Resident, here: Spot, t: number) {
-		const bridge = this.bridges[Math.floor(this.rand() * this.bridges.length)];
-		const { life } = bridge;
+		const line = this.lines[Math.floor(this.rand() * this.lines.length)];
+		const { life } = line;
+		// Nobody else may have the seat on the next flight
+		const next = nextRide(line.port, SEAT, t);
+		if (this.everyone.some(({ trip }) => trip?.ride?.leaves === next.leaves)) return;
 		const free = life.troop.spots.filter((spot) => !spot.job.climb && !life.at(spot).length);
 		let item = this.lent(here) ?? this.ready(here);
 		/** The spots where someone could see to it. */
@@ -1404,14 +1472,14 @@ export class Life {
 			(spot) => item && (item.kind === 'book' ? life.place(item, spot) : !spot.job.store)
 		);
 		if (!spots.length) [item, spots] = [undefined, free];
-		const entry = life.trails.points.get(`:${bridge.to}`)!;
+		const entry = life.trails.points.get(`:${GATE}`)!;
 		const best = spots
 			.map((spot) => ({ spot, wish: life.wish(one, spot, entry) }))
 			.sort((a, b) => b.wish - a.wish)
 			.slice(0, 4);
 		if (!best.length) return;
 		const { spot } = best[Math.floor(this.rand() * best.length)];
-		const trip = this.cross(one, t, spot, bridge);
+		const trip = this.cross(one, t, spot, line);
 		if (!trip) return;
 		this.go(one, trip, spot, null);
 		if (item) one.errand = { item, to: null, from: t };
@@ -1458,7 +1526,7 @@ export class Life {
 		if (other.until - t > 45 || this.rand() < 0.4) return false;
 		const seat = placeOf(spot);
 		const { x, z } = this.trails.points.get(`:${ask}`)!;
-		const goal = { x, z, facing: Math.atan2(seat.x - x, seat.z - z) };
+		const goal = { x, z, facing: bearing({ x, z }, seat) };
 		const trip = this.plan(one, t, goal, null);
 		if (!trip) return false;
 		// The other one has to get out while this one stands there, and this one too if the answer is no
@@ -1497,7 +1565,7 @@ export class Life {
 					this.at(o.spot).length === 1 &&
 					(!item || this.wants(o, item))
 			)
-			.map((o) => ({ o, far: Math.hypot(o.stays.x - one.stays.x, o.stays.z - one.stays.z) }))
+			.map((o) => ({ o, far: apart(o.stays, one.stays) }))
 			.sort((a, b) => a.far - b.far);
 		// For a talk someone close by will do, but a present is worth a walk
 		const some = near.slice(0, item ? undefined : 3);
@@ -1506,7 +1574,7 @@ export class Life {
 			const spot = other.spot!;
 			const seat = placeOf(spot);
 			const { x, z } = this.trails.points.get(`:${spot.job.ask}`)!;
-			const goal = { x, z, facing: Math.atan2(seat.x - x, seat.z - z) };
+			const goal = { x, z, facing: bearing({ x, z }, seat) };
 			const trip = this.plan(one, t, goal, null);
 			if (!trip || !this.escapes(one, trip, goal, trip.end + LONGEST)) continue;
 			other.until = Math.max(other.until, trip.end + 0.5);
@@ -1522,11 +1590,11 @@ export class Life {
 		const { ask, desk } = spot!.job;
 		if (item.kind === 'book' ? !desk || !this.place(item, spot!) : spot!.job.store) return false;
 		const { x, z } = this.trails.points.get(`:${ask}`)!;
-		const far = wrap(Math.atan2(x - stays.x, z - stays.z) - stays.facing);
+		const far = wrap(bearing(stays, { x, z }) - stays.facing);
 		const turns = spot!.job.swivel ?? (spot!.stands ? 1 : 0);
 		// The left hand doesn't reach far to the right
 		const rest = far - Math.sign(far) * Math.min(turns, Math.max(0, Math.abs(far) - 0.5));
-		return rest > -1.4 && rest < 0.7 && Math.hypot(x - stays.x, z - stays.z) < 1.6;
+		return rest > -1.4 && rest < 0.7 && apart(stays, { x, z }) < 1.6;
 	}
 
 	/** Whether someone who goes to stand somewhere could get to a free spot from there at time `t`. */
@@ -1677,10 +1745,11 @@ export class Life {
 		const here: Place = { x: 0, z: 0, facing: 0 };
 		const route = trails.route(from, to, (a, b) => {
 			const [p, q] = [trails.points.get(a)!, trails.points.get(b)!];
-			const long = p.distanceTo(q);
+			const [dx, dz] = towards(p, q);
+			const long = Math.hypot(dx, dz);
 			for (let d = 0; d <= long; d += 0.15) {
-				here.x = p.x + ((q.x - p.x) * d) / long;
-				here.z = p.z + ((q.z - p.z) * d) / long;
+				here.x = p.x + (dx * d) / long;
+				here.z = p.z + (dz * d) / long;
 				if (parked.some((o) => touch(here, o)) || this.bump(here)) return true;
 			}
 			return false;
@@ -1690,7 +1759,7 @@ export class Life {
 		// Turning back on the way looks lost
 		for (let i = 2; i < way.length; i++) {
 			const [p, q, r] = way.slice(i - 2);
-			const turn = Math.atan2(r.x - q.x, r.z - q.z) - Math.atan2(q.x - p.x, q.z - p.z);
+			const turn = bearing(q, r) - came(p, q);
 			if (Math.abs(wrap(turn)) > SHARP) return null;
 		}
 		const most = far ? 2 : 1.3;
@@ -1716,32 +1785,34 @@ export class Life {
 		return this.clear(one, trip, now, [...this.residents, ...this.coming()]) ? trip : null;
 	}
 
-	/** Looks for a way to a spot on the other side of a bridge on which it meets nobody. */
-	private cross(one: Resident, now: number, spot: Spot, { life, from, to }: Bridge) {
+	/** Looks for a way to a spot on another planet on which it meets nobody, and doesn't have to wait for the rocket. */
+	private cross(one: Resident, now: number, spot: Spot, { life, port }: Line) {
 		const { job } = one.spot!;
-		const here = this.way(one, `:${job.door}`, `:${from}`, true);
-		const there = here && life.way(one, `:${to}`, `:${spot.job.door}`, true);
+		// Too far away to be there in time, or much too early
+		const start = now + notice(one) + HOP;
+		const long = this.long(`:${job.door}`, `:${GATE}`);
+		const waits = nextRide(port, SEAT, start + long / SPEED).boards - start - long / SPEED;
+		if (waits > WAITS + 4) return null;
+		const here = this.way(one, `:${job.door}`, `:${GATE}`, true);
+		const there = here && life.way(one, `:${GATE}`, `:${spot.job.door}`, true);
 		if (!there) return null;
 		const [dx, dz] = this.to(life);
-		const on = there.map(({ x, z }) => ({ x: x + dx, z: z + dz }));
-		const { x, z, facing } = placeOf(spot);
+		const goal = placeOf(spot);
 		const trip = new Trip(
 			now + notice(one),
 			one.stays,
-			{ ...placeOf(spot), x: x + dx, z: z + dz, facing },
-			[...here, ...on],
+			{ ...goal, x: goal.x + dx, z: goal.z + dz },
+			here,
 			one.who.size,
 			{ down: job.climb },
-			this.land
+			this.land,
+			{ port, points: there.map(({ x, z }) => ({ x: x + dx, z: z + dz })) }
 		);
-		// Half way over the bridge
-		const [a, b] = [here[here.length - 1], on[0]];
-		const past = (p: Place) =>
-			(p.x - (a.x + b.x) / 2) * (b.x - a.x) + (p.z - (a.z + b.z) / 2) * (b.z - a.z) > 0;
-		const at: Place = { x: 0, z: 0, facing: 0 };
-		let t = Math.ceil(trip.walks / BEAT) * BEAT;
-		while (!past(trip.at(t, at))) t += BEAT;
-		trip.over = { life, t };
+		const { waits: left, ride } = trip;
+		if (left > WAITS || this.everyone.some((o) => o.trip?.ride?.leaves === ride!.leaves))
+			return null;
+		// Half way there
+		trip.over = { life, t: Math.ceil((ride!.leaves + ride!.lands) / 2 / BEAT) * BEAT };
 		const all = [
 			...this.residents,
 			...this.coming(),
@@ -1796,7 +1867,7 @@ export class Life {
 		let best = '';
 		let far = Infinity;
 		for (const [name, p] of this.trails.points) {
-			const d = Math.hypot(p.x - x, p.z - z);
+			const d = apart(p, { x, z });
 			if (d < far) [best, far] = [name, d];
 		}
 		return best;
@@ -1829,19 +1900,19 @@ export class Life {
 			const fold: [number, number] = [0, 0];
 			for (const o of all) {
 				if (o === me) continue;
-				const far = Math.hypot(o.x - me.x, o.z - me.z);
+				const [ox, oz] = towards(me, o);
+				const far = Math.hypot(ox, oz);
 				if (Math.abs((o.y ?? 0) - (me.y ?? 0)) < OVER.body) one.near = Math.min(one.near, far);
 				if (far > 2.4 || Math.abs((o.y ?? 0) - (me.y ?? 0)) > OVER.head) continue;
-				const right = (o.x - me.x) * Math.cos(me.facing) - (o.z - me.z) * Math.sin(me.facing);
-				const front = (o.x - me.x) * Math.sin(me.facing) + (o.z - me.z) * Math.cos(me.facing);
+				const right = ox * Math.cos(me.facing) - oz * Math.sin(me.facing);
+				const front = ox * Math.sin(me.facing) + oz * Math.cos(me.facing);
 				if (front < 0.1 && far < near) [near, side] = [far, right];
 				for (const k of [0, 1] as const) {
 					const ear = tip(me, k);
 					const gap = Math.min(
-						Math.hypot(o.x - ear.x, o.z - ear.z) - 0.42,
+						apart(ear, o) - 0.42,
 						...([0, 1] as const).map((j) => {
-							const other = tip(o, j);
-							return Math.hypot(other.x - ear.x, other.z - ear.z) - 0.2;
+							return apart(ear, tip(o, j)) - 0.2;
 						})
 					);
 					fold[k] = Math.max(fold[k], smooth((0.45 - gap) / 0.3));
@@ -1864,7 +1935,7 @@ function tip({ x, z, facing }: Place, side: 0 | 1) {
 
 /** Whether someone at a spot can look at someone close by without getting up. */
 function sees({ spot, stays }: Resident, { stays: to }: Resident) {
-	const [x, z] = [to.x - stays.x, to.z - stays.z];
+	const [x, z] = towards(stays, to);
 	const turn = Math.abs(wrap(Math.atan2(x, z) - stays.facing));
 	return stays.y === to.y && Math.hypot(x, z) < 2.5 && turn - (spot?.job.swivel ?? 0) < 1.35;
 }
