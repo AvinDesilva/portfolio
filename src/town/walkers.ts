@@ -465,7 +465,7 @@ const outing = (port: Port) => {
 /** Seconds for one round, and how far apart those are who go the same way. */
 const LAP = 120;
 /** How many seconds those who go around are ahead of the rocket, so that nobody meets who comes from it. */
-const AHEAD = { workshop: 20, library: 44 };
+const AHEAD = { workshop: 32, library: 30 };
 
 /** The monkeys that go around the planets, and from one to the other. */
 export function travellers(crew: Troop) {

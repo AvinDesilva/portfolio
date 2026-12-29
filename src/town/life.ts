@@ -389,7 +389,10 @@ class Trip {
 		const around = Math.max(0.01, Math.min(AROUND, gone, whole - gone));
 		const back = along(path, gone - around, { x: 0, z: 0 });
 		const front = along(path, gone + around, { x: 0, z: 0 });
-		to.facing = came(back, to) + wrap(bearing(to, front) - came(back, to)) / 2;
+		// At an end there is nothing behind it, or nothing ahead
+		const ahead = whole - gone < 0.005 ? came(back, to) : bearing(to, front);
+		const behind = gone < 0.005 ? ahead : came(back, to);
+		to.facing = behind + wrap(ahead - behind) / 2;
 		to.phase = leg.phase + gone / this.pace;
 		to.effort = effort;
 		return to;
@@ -1031,6 +1034,7 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 	const parts: { from: number; to: number; side: number }[] = [];
 	const at: Place = { x: 0, z: 0, facing: 0 };
 	const there: Place = { x: 0, z: 0, facing: 0 };
+	const { ride } = trip;
 	for (let t = trip.walks; t < trip.end; t += 0.1) {
 		const { x, z, facing } = trip.at(t, at);
 		const [dx, dz] = [Math.cos(facing), -Math.sin(facing)];
@@ -1046,7 +1050,7 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 		}
 		if (left + right > NARROW || at.y !== undefined) continue;
 		const last = parts[parts.length - 1];
-		if (last && t - last.to < STRAIGHT) {
+		if (last && t - last.to < STRAIGHT && !(ride && last.to < ride.boards && t > ride.ends)) {
 			last.to = t;
 			last.side += left - right;
 		} else parts.push({ from: t, to: t, side: left - right });
@@ -1065,11 +1069,12 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 	const down = trip.legs.find(({ climb }) => climb && !climb.up);
 	const start = down ? down.from + down.long : trip.walks;
 	const end = trip.legs.find(({ climb }) => climb?.up)?.from ?? trip.end;
+	// It gets into the rocket and out of it straight
 	return parts
 		.map((part) => ({
 			side: pick(part) < 0 ? -1 : 1,
-			from: Math.max(start, part.from - ASIDE),
-			to: Math.min(end, part.to + ASIDE)
+			from: Math.max(ride && part.from > ride.boards ? ride.ends : start, part.from - ASIDE),
+			to: Math.min(ride && part.from < ride.boards ? ride.boards : end, part.to + ASIDE)
 		}))
 		.filter(({ from, to }) => to - from > 2 * ASIDE);
 }
@@ -1745,12 +1750,16 @@ export class Life {
 		const here: Place = { x: 0, z: 0, facing: 0 };
 		const route = trails.route(from, to, (a, b) => {
 			const [p, q] = [trails.points.get(a)!, trails.points.get(b)!];
+			if (this.stuck(p, q)) return true;
 			const [dx, dz] = towards(p, q);
 			const long = Math.hypot(dx, dz);
-			for (let d = 0; d <= long; d += 0.15) {
+			// Only those who are anywhere near this piece have to be looked at closely
+			const middle = { x: p.x + dx / 2, z: p.z + dz / 2 };
+			const near = parked.filter((o) => apart(middle, o) < long / 2 + 2);
+			for (let d = 0; near.length && d <= long; d += 0.15) {
 				here.x = p.x + (dx * d) / long;
 				here.z = p.z + (dz * d) / long;
-				if (parked.some((o) => touch(here, o)) || this.bump(here)) return true;
+				if (near.some((o) => touch(here, o))) return true;
 			}
 			return false;
 		});
@@ -1764,6 +1773,23 @@ export class Life {
 		}
 		const most = far ? 2 : 1.3;
 		return length(way) < this.long(from, to) * most + 0.3 ? way : null;
+	}
+
+	private stops = new Map<Vector3, Map<Vector3, boolean>>();
+	/** Whether someone who never moves is in the way between two points of the trails. Worked out once. */
+	private stuck(p: Vector3, q: Vector3) {
+		let from = this.stops.get(p);
+		if (!from) this.stops.set(p, (from = new Map()));
+		let is = from.get(q);
+		if (is === undefined) {
+			const [dx, dz] = towards(p, q);
+			const n = Math.ceil(Math.hypot(dx, dz) / 0.15) || 1;
+			is = Array.from({ length: n + 1 }, (_, i) => i / n).some((k) =>
+				this.bump({ x: p.x + dx * k, z: p.z + dz * k, facing: 0 })
+			);
+			from.set(q, is);
+		}
+		return is;
 	}
 
 	/** Whether this place is taken by someone who never moves. */

@@ -41,10 +41,22 @@ const workshop: Plan = {
 			judge: [-0.45, -1.05],
 			judgeFront: [-0.2, 0.2],
 			byBattle: [-3.45, -0.6],
+			battleWest: [-3.4, 0.15],
 			byJudge: [-0.25, -2.15]
 		},
 		ways: [
-			['n0', 'battleGate', 'battle', 'byBattle', 'battleGate', 'judgeFront', 'judge', 'byJudge'],
+			[
+				'n0',
+				'battleGate',
+				'battle',
+				'battleWest',
+				'byBattle',
+				'battleWest',
+				'battleGate',
+				'judgeFront',
+				'judge',
+				'byJudge'
+			],
 			['battle', 'judgeFront', 'n0'],
 			['battleGate', 'n13'],
 			['judgeFront', 'n1']
@@ -66,7 +78,7 @@ const workshop: Plan = {
 			['n2', 'canaryGate', 'framing', 'byHammering', 'canaryGate'],
 			['byHammering', 'toolbox', 'besideBoards', 'hammering', 'toolbox'],
 			['canaryGate', 'n1'],
-			['byHammering', 'n3']
+			['canaryGate', 'n3']
 		]
 	},
 	payback: {
@@ -103,7 +115,7 @@ const workshop: Plan = {
 			['n4', 'planingGate', 'carving', 'byCarving', 'planingGate', 'planingSide', 'planingBack'],
 			['planingBack', 'planing', 'byPlaning'],
 			['byCarving', 'planingSide', 'n5'],
-			['carving', 'n3']
+			['planingGate', 'n3']
 		]
 	},
 	pegs: {
@@ -158,7 +170,7 @@ const workshop: Plan = {
 	},
 	cart: {
 		from: [1, 6.7],
-		at: south(-1.25),
+		at: south(-1.5),
 		takes: [1.7, 6.7, 6, 3],
 		points: {
 			grass: [-0.8, 6.5],
@@ -168,7 +180,7 @@ const workshop: Plan = {
 		},
 		ways: [
 			['s12', 'grass', 'byGrass', 'cart', 'byCart', 'byGrass'],
-			['s13', 'cart', 'grass', 's13']
+			['s13', 'grass']
 		]
 	},
 	logs: {
@@ -229,11 +241,8 @@ const library: Plan = {
 		at: [6.82, -3.2],
 		turn: -quarter,
 		deck: [-1.2, -8.7, 2, 4.8],
-		points: { pier: [-1.3, -7.8], pierGate: [-0.95, -5.7] },
-		ways: [
-			['n1', 'pierGate', 'pier'],
-			['pierGate', 'n2']
-		]
+		points: { pier: [-1.3, -7.8], pierGate: [-1.38, -5.7] },
+		ways: [['n1', 'pierGate', 'pier']]
 	},
 	study: {
 		from: [0.3, -0.5],
@@ -281,7 +290,7 @@ const library: Plan = {
 		},
 		ways: [
 			['n10', 'globeGate', 'globe', 'byGlobe', 'globeSide', 'globe'],
-			['n9', 'globeGate', 'globeSide', 'n9']
+			['n9', 'globeGate', 'globeSide']
 		]
 	},
 	typewriter: {
@@ -343,7 +352,7 @@ const library: Plan = {
 		points: { river: [4.4, 6.25] },
 		ways: [['low10', 'river', 'low11']]
 	},
-	spring: { from: [3.85, -6.15], at: [0.95, SOUTH], turn: Math.PI, takes: [3, -6.3, 2.2, 1.8] },
+	spring: { from: [3.85, -6.15], at: [0.8, SOUTH], turn: Math.PI, takes: [3, -6.3, 2.2, 1.8] },
 	tree: { from: [-4.6, -6.5], at: [0, NORTH - 5.7], takes: [-4.6, -6.5, 3, 3] }
 };
 

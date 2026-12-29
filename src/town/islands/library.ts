@@ -204,7 +204,9 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	const boards = ['#9c6540', '#8d5836', '#a87049', '#94603c'];
 	for (const [id, site] of Object.entries(plan))
 		if (site.deck && id !== 'pier')
-			build(site, [b, glow], null, () => deck(b, glow, site.deck!, boards, ink.leaf));
+			build(site, [b, glow], null, () =>
+				deck(b, glow, site.deck!, boards, ink.leaf, Math.sign(site.at[1]))
+			);
 	const y = FLOOR;
 	const rand = seeded(5);
 	const wz = -3.8;

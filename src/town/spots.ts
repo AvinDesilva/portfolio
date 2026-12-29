@@ -298,7 +298,8 @@ export interface Trail {
 /** All trails together, joined by the rocket. A point is called `island:point`. */
 export class Trails {
 	readonly points = new Map<string, Vector3>();
-	private next = new Map<string, Set<string>>();
+	/** The points that can be reached from each, and how far they are. */
+	private next = new Map<string, Map<string, number>>();
 
 	constructor(islands: { id: string; at: Vector3; trail: Trail }[]) {
 		for (const { id, at, trail } of islands) {
@@ -316,13 +317,13 @@ export class Trails {
 	link(from: string, to: string) {
 		for (const name of [from, to])
 			if (!this.points.has(name)) throw new Error(`No trail leads to ${name}`);
-		if (!this.next.has(from)) this.next.set(from, new Set());
-		this.next.get(from)!.add(to);
+		if (!this.next.has(from)) this.next.set(from, new Map());
+		this.next.get(from)!.set(to, far(this.points.get(from)!, this.points.get(to)!));
 	}
 
 	/** Every straight piece of the way, from one point to another. */
 	*links(): Generator<[string, string]> {
-		for (const [from, list] of this.next) for (const to of list) yield [from, to];
+		for (const [from, list] of this.next) for (const to of list.keys()) yield [from, to];
 	}
 
 	/** The points on the shortest way, both ends included, or null if there is none. */
@@ -343,8 +344,8 @@ export class Trails {
 				return way;
 			}
 			open.delete(here);
-			for (const name of this.next.get(here) ?? []) {
-				const d = gone.get(here)! + far(this.points.get(here)!, this.points.get(name)!);
+			for (const [name, long] of this.next.get(here) ?? []) {
+				const d = gone.get(here)! + long;
 				if (d >= (gone.get(name) ?? Infinity) || blocked(here, name)) continue;
 				gone.set(name, d);
 				back.set(name, here);

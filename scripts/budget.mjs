@@ -1,14 +1,14 @@
 /**
- * Weighs every island and animal, and fails when one is too heavy for a phone. Run with `npm run budget`.
+ * Weighs every planet and animal, and fails when one is too heavy for a phone. Run with `npm run budget`.
  * It builds the shapes without a browser, so it takes about a second.
  */
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
 const LIMITS = {
-	/** Three-cornered faces of one island without its animals. */
-	island: 90_000,
-	/** Animals that live on one island, and the shapes they are all made of. */
+	/** Three-cornered faces of one planet without its animals. */
+	island: 145_000,
+	/** Animals that live on one planet, and the shapes they are all made of. */
 	animals: 16,
 	shapes: 750,
 	/** Shapes of one animal and what it carries. */
@@ -31,12 +31,14 @@ const check = (what, is, most) => {
 
 try {
 	const { islands } = await load('islands/index');
-	const { landing } = await load('islands/library');
 	const { Batch } = await load('kit');
 	const { Crowd, Troop } = await load('crowd');
 	const { travellers } = await load('walkers');
 	const { pelican } = await load('pelican');
-	const { MeshBasicMaterial } = await vite.ssrLoadModule('three');
+	const { shuttle } = await load('shuttle');
+	const { pilot } = await load('pilot');
+	const { planets } = await load('space');
+	const { MeshBasicMaterial, Quaternion, Vector3 } = await vite.ssrLoadModule('three');
 	const page = await readFile('index.html', 'utf8');
 
 	const crowd = new Crowd();
@@ -61,9 +63,11 @@ try {
 			glow: new Batch(),
 			water: new Batch()
 		};
-		const crew = crowd.add(new Troop(island.at, 10));
+		const crew = crowd.add(new Troop(island.at));
 		island.land(parts);
 		island.furnish(parts, crew);
+		parts.land.fine();
+		parts.room.fine();
 		const triangles = Object.values(parts).reduce((sum, part) => sum + part.triangles, 0);
 		weigh(island.name, crew, triangles);
 		check(`${island.name}, faces`, triangles, LIMITS.island);
@@ -74,8 +78,16 @@ try {
 	}
 	const roamers = crowd.add(new Troop());
 	travellers(roamers);
-	pelican(roamers, landing);
-	weigh('Between the islands', roamers, 0);
+	pelican(roamers, new Vector3());
+	pilot(roamers);
+	const plain = new MeshBasicMaterial();
+	const { ship } = shuttle(roamers, plain, { at: new Vector3(), turn: new Quaternion() });
+	const balls = [planets(plain), ...ship.children];
+	const round = balls.reduce(
+		(sum, { geometry }) => sum + geometry.attributes.position.count / 3,
+		0
+	);
+	weigh('Between the planets, and their ground', roamers, round);
 
 	for (const mesh of crowd.build(new MeshBasicMaterial()).children) {
 		const { index, attributes } = mesh.geometry;

@@ -5,13 +5,14 @@ import { FLOOR } from './sites';
 const PALE = '#e9edf5';
 const RED = '#ef5a4a';
 
-/** A wooden floor with a rim, and a lantern at two of its corners. */
+/** A wooden floor with a rim, and a lantern at two of its corners: the two away from the middle path, `side` of it. */
 export function deck(
 	b: Batch,
 	glow: Batch,
 	[cx, cz, w, d]: [number, number, number, number],
 	boards: string[],
-	trim: string
+	trim: string,
+	side = -1
 ) {
 	b.box(w + 0.16, FLOOR - 0.03, d + 0.16, ink.woodDeep, cx, 0, cz);
 	const rows = Math.round(d / 0.5);
@@ -36,8 +37,7 @@ export function deck(
 	for (const s of [-1, 1]) {
 		b.box(0.1, 0.09, d + 0.2, trim, cx + s * (w / 2 + 0.05), FLOOR - 0.06, cz);
 		b.box(w + 0.2, 0.09, 0.1, trim, cx, FLOOR - 0.06, cz + s * (d / 2 + 0.05));
-		// Lanterns stand at the back, so nobody walks into them
-		const [x, z] = [cx + s * (w / 2 - 0.08), cz - d / 2 + 0.08];
+		const [x, z] = [cx + s * (w / 2 - 0.08), cz + side * (d / 2 - 0.08)];
 		b.cyl(0.04, 0.06, 1.5, ink.bamboo, x, FLOOR, z, 6);
 		b.cyl(0.03, 0.17, 0.13, trim, x, FLOOR + 1.78, z, 6);
 		glow.cyl(0.13, 0.1, 0.27, LIT, x, FLOOR + 1.5, z, 6);

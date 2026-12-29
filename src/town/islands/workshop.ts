@@ -102,7 +102,9 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	const boards = ['#a88a68', '#9a7c5c', '#b39674', '#a08262'];
 	for (const site of Object.values(plan))
 		if (site.deck)
-			build(site, [b, glow], null, () => deck(b, glow, site.deck!, boards, ink.woodTop));
+			build(site, [b, glow], null, () =>
+				deck(b, glow, site.deck!, boards, ink.woodTop, Math.sign(site.at[1]))
+			);
 	const wz = -3.75;
 	const wx = -4.75;
 	const quarter = Math.PI / 2;

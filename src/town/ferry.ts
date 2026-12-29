@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { smooth } from './ease';
-import { FACE, hearts, inSpace, NORTH, places, R, round, type Flat } from './globe';
+import { FACE, hearts, inSpace, NORTH, out, places, R, round, type Flat } from './globe';
 import { aroundPole, FLOOR } from './sites';
 
 /** The planets with a launch site. The rocket goes from one to the other and back, always at the same times. */
@@ -116,13 +116,13 @@ export function aboard(t: number, ride: Ride): Aboard {
 	rocketAt(t, now);
 	const at = new Vector3(SEATS[seat], SEAT, 0).applyQuaternion(now.turn).add(now.at);
 	const gets = Math.min(1, Math.max(0, (t - boards) / HOP));
-	const out = Math.min(1, Math.max(0, (t - ends + HOP) / HOP));
-	const k = Math.min(smooth(gets), 1 - smooth(out));
+	const off = Math.min(1, Math.max(0, (t - ends + HOP) / HOP));
+	const k = Math.min(smooth(gets), 1 - smooth(off));
 	const here = t < lands ? port : other(port);
 	const [x, z] = door(seat);
 	round({ x: places[here].x + x, z: places[here].z + z }, FLOOR, stands);
 	at.lerpVectors(stands, at, k);
-	const jump = t < lands ? gets : out;
+	const jump = t < lands ? gets : off;
 	at.y += Math.sin(jump * Math.PI) * 0.95;
 	// It faces the rocket at its door, and looks out to the front on its seat
 	const outwards = (DOORS[seat] / 14) * Math.PI * 2 + FACE;
@@ -132,7 +132,8 @@ export function aboard(t: number, ride: Ride): Aboard {
 		...inSpace(at),
 		facing: stood + turn * k,
 		sits: k,
-		leans: new Quaternion().copy(lean),
+		// As upright as the round ground is where it stands
+		leans: new Quaternion().setFromUnitVectors(upright, out({ x, z }, axis)).slerp(lean, k),
 		size: mix(1, SNUG, k)
 	};
 }
