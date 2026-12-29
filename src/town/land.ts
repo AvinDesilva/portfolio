@@ -1,6 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Vector3 } from 'three';
-import { smooth } from './ease';
-import { far, out, R, towards, type Flat } from './globe';
+import { far, type Flat } from './globe';
 import { ink, seeded, type Batch } from './kit';
 import {
 	bamboo,
@@ -15,8 +14,8 @@ import {
 	palm,
 	treeFern
 } from './plants';
-import { landAt, reliefOf } from './relief';
-import { anywhere, clear, offPath, paths, type Laid } from './sites';
+import { landAt } from './relief';
+import { anywhere, clear, offPath, type Laid } from './sites';
 
 type Tree = 'palm' | 'round' | 'banana' | 'treeFern' | 'flame' | 'bamboo' | 'tiers';
 /** How the trees of a planet stand together. */
@@ -34,6 +33,7 @@ export interface Woods {
 export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: Woods) {
 	const rand = seeded(seed);
 	const free = freeOn(planet);
+	const sites = Object.values(planet.sites);
 	const placed: Flat[] = [];
 	/** Lets something stand on the hill or in the crater that is there, a little way into the ground. */
 	const rooted = (p: Flat, make: () => void) => {
@@ -60,15 +60,15 @@ export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: W
 		const p = anywhere(rand);
 		const near = middles.findIndex((q) => far(p, q) < wide);
 		if (near < 0 && placed.length % 4) continue;
-		if (!free(p, 0.6) || !clear([planet.sites.tree], p, 1.6)) continue;
+		if (!free(p, 0.3) || !clear([planet.sites.tree], p, 1.6)) continue;
 		if (placed.some((q) => far(p, q) < (near < 0 ? 2 : 1.35))) continue;
 		const mix = groves[near < 0 ? placed.length % groves.length : near];
 		rooted(p, () => kinds[mix[placed.length % mix.length]](p.x, p.z));
 		placed.push(p);
 	}
-	for (let i = 0, n = 0; i < 900 && n < 42; i++) {
+	for (let i = 0, n = 0; i < 1400 && n < 48; i++) {
 		const p = anywhere(rand);
-		if (!free(p, 0.35) || placed.some((q) => far(p, q) < 0.8)) continue;
+		if (!free(p, 0.1) || !clear(sites, p, 0.35) || placed.some((q) => far(p, q) < 0.8)) continue;
 		const { x, z } = p;
 		const grow = () => {
 			if (n % 4 === 3) mushrooms(glow, b, x, z);
@@ -82,9 +82,26 @@ export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: W
 		placed.push(p);
 		n++;
 	}
-	for (let i = 0; i < 420; i++) {
+	// Flowers and pebbles that nobody trips over, most of all where they walk, so that no bare ways show
+	for (let i = 0, n = 0; i < 1400 && n < 48; i++) {
 		const p = anywhere(rand);
-		if (!free(p, 0.3)) continue;
+		if (!clear(sites, p, 0.3) || (offPath(planet, p) > 0.1 && i % 3)) continue;
+		if (placed.some((q) => far(p, q) < 0.7)) continue;
+		const { x, z } = p;
+		rooted(p, () => {
+			if (n % 3 === 0) return flowers(b, x, z, 0.5 + rand() * 0.1, rand);
+			for (let k = 0; k < 3; k++) {
+				const [dx, dz] = [rand() * 0.6 - 0.3, rand() * 0.6 - 0.3];
+				b.ball(0.06 + rand() * 0.07, ink.stone, x + dx, 0.03, z + dz, 0, ink.stoneDark);
+			}
+		});
+		placed.push(p);
+		n++;
+	}
+	// Grass everywhere
+	for (let i = 0; i < 640; i++) {
+		const p = anywhere(rand);
+		if (!clear(sites, p, 0.3)) continue;
 		const [high, a, c] = [0.12 + rand() * 0.16, rand() * 0.5 - 0.25, rand() * 0.5 - 0.25];
 		const color = i % 3 ? ink.grassDark : ink.grassLight;
 		rooted(p, () => b.cyl(0, 0.035, high + 0.03, color, p.x, 0, p.z, 3, [a, 0, c]));
@@ -134,78 +151,14 @@ export function globe(
 			Math.sin(mid.y * 6 + mid.z * 4) +
 			Math.sin(mid.z * 7 - mid.x * 3);
 		// Darker down in the hollows, and lighter up on the hills
-		const lift = Math.min(1.22, Math.max(0.72, 0.92 + (land / r) * 5));
+		const lift = Math.min(1.22, Math.max(0.72, 0.98 + (land / r) * 5));
 		c.set(dip > 0.012 ? tints[0] : n > 0.9 ? tints[2] : tints[1]).multiplyScalar(
 			(dip > 0.012 ? 1 : lift) * (0.94 + rand() * 0.12)
 		);
 		for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
 	}
 	g.setAttribute('color', new BufferAttribute(colors, 3));
-	g.setAttribute('stony', new BufferAttribute(new Float32Array(position.count), 1));
 	g.deleteAttribute('uv');
-	g.computeVertexNormals();
-	return g;
-}
-
-/** How far apart the corners of a path are. */
-const FINE = 0.24;
-/** How far the banks of a path reach beyond its edges. */
-const BESIDE = 0.4;
-
-/** All paths of a planet and their banks, displaced by its height map and round already. */
-export function trodden(planet: Laid) {
-	const relief = reliefOf(planet);
-	const at: number[] = [];
-	const colors: number[] = [];
-	const [sand, earth] = [new Color(ink.sand), new Color(ink.earth)];
-	const tint = new Color();
-	for (const { line, wide } of paths(planet)) {
-		const sides = line.map((p, i) => {
-			const [ax, az] = i ? towards(p, line[i - 1]).map((d) => -d) : towards(p, line[i + 1]);
-			const [bx, bz] = i < line.length - 1 ? towards(p, line[i + 1]) : [ax, az];
-			const [dx, dz] = [ax + bx, az + bz];
-			const long = Math.hypot(dx, dz) || 1;
-			return [-dz / long, dx / long];
-		});
-		const across = Math.ceil((wide + 2 * BESIDE) / FINE);
-		const row = (p: Flat, [sx, sz]: number[]) =>
-			Array.from({ length: across + 1 }, (_, k) => {
-				const off = (k / across - 0.5) * (wide + 2 * BESIDE);
-				const way = out({ x: p.x + sx * off, z: p.z + sz * off });
-				const { edge, path } = relief(way);
-				return { edge, way: way.multiplyScalar(R + path) };
-			});
-		let last = row(line[0], sides[0]);
-		for (let i = 0; i < line.length - 1; i++) {
-			const p = line[i];
-			const [dx, dz] = towards(p, line[i + 1]);
-			const [from, to] = [sides[i], sides[i + 1]];
-			const n = Math.max(1, Math.round(Math.hypot(dx, dz) / FINE));
-			for (let k = 1; k <= n; k++) {
-				const u = k / n;
-				const next = row(
-					{ x: p.x + dx * u, z: p.z + dz * u },
-					from.map((v, j) => v + (to[j] - v) * u)
-				);
-				for (let j = 0; j < across; j++) {
-					const [a, b, c, d] = [last[j + 1], next[j + 1], next[j], last[j]];
-					const edge = (a.edge + b.edge + c.edge + d.edge) / 4;
-					if (edge > BESIDE) continue;
-					for (const q of [a, b, c, a, c, d]) {
-						at.push(q.way.x, q.way.y, q.way.z);
-						// The sand runs out into the earth of the bank
-						tint.lerpColors(sand, earth, smooth((q.edge + 0.25) / 0.45) * 0.7);
-						colors.push(tint.r, tint.g, tint.b);
-					}
-				}
-				last = next;
-			}
-		}
-	}
-	const g = new BufferGeometry();
-	g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-	g.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
-	g.setAttribute('stony', new BufferAttribute(new Float32Array(at.length / 3).fill(1), 1));
 	g.computeVertexNormals();
 	return g;
 }

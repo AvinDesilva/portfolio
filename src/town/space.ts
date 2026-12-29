@@ -16,7 +16,7 @@ import { smooth } from './ease';
 import { along, hearts, homes, places, R, SPACE } from './globe';
 import { plans } from './islands/plan';
 import { Batch } from './kit';
-import { globe, trodden } from './land';
+import { globe } from './land';
 import { craters, noise, reliefOf } from './relief';
 
 /** The hero's rocket lands on a small moon that circles the workshop. */
@@ -40,14 +40,13 @@ export function moonAt(t: number, to: Vector3) {
 	return along(to).add(hearts.workshop);
 }
 
-/** The ground of both planets with its paths, in one draw. What stands on them is bent around it. */
+/** The ground of both planets, in one draw. What stands on them is bent around it. */
 export function planets(material: Material) {
 	const grounds = [
 		globe(R, 26, 3, ['#4a2a78', '#7a48b0', '#a565cf'], reliefOf(plans.workshop)),
 		globe(R, 26, 8, ['#0c5a58', '#15897a', '#37b68c'], reliefOf(plans.library))
 	];
-	grounds.push(trodden(plans.workshop), trodden(plans.library));
-	grounds.forEach((g, i) => g.translate(i % 2 ? places.library.x : places.workshop.x, 0, 0));
+	grounds.forEach((g, i) => g.translate(i ? places.library.x : places.workshop.x, 0, 0));
 	const mesh = new Mesh(mergeGeometries(grounds), material);
 	mesh.castShadow = mesh.receiveShadow = true;
 	mesh.frustumCulled = false;

@@ -1,4 +1,5 @@
 import { places } from '../globe';
+import { landAt } from '../relief';
 import { floors, type Laid, type Layout, type Site } from '../sites';
 import { features } from './features';
 import layouts from './layouts.json';
@@ -24,10 +25,12 @@ export const plans = {
 	library: lay(features.library, layouts.library, { seed: 8, craters: 22 })
 } satisfies Record<string, Laid>;
 
-const high = {
-	workshop: floors(Object.values(plans.workshop.sites)),
-	library: floors(Object.values(plans.library.sites))
+/** Up and down the hills, and level on the decks. */
+const over = (planet: Laid) => {
+	const deck = floors(Object.values(planet.sites));
+	return (x: number, z: number) => deck(x, z) + landAt(planet, { x, z });
 };
+const high = { workshop: over(plans.workshop), library: over(plans.library) };
 /** How high the ground is at a place, seen from the middle of a planet's flat map. */
 export const floorOf = (id: keyof typeof plans) => high[id];
 /** The same for a place seen from the middle of the world. */

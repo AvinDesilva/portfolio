@@ -23,11 +23,11 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/tour.ts`                                               | On a first visit, the hands that show each gesture and wait for it. `#gestures` shows them again.                                                                                                                                         |
 | `src/gallery.ts`                                            | Plays each project's clips and opens its pictures large.                                                                                                                                                                                  |
 | `src/town/islands/`                                         | One file for each planet, what has to be on them (`features.ts`), where that stands (`layouts.json`, put together in `plan.ts`), extra things that fill the gaps (`decor.ts`), and the list of all of them with every view in `index.ts`. |
-| `src/town/planner.ts`                                       | Lays out a planet: bends its paths and finds a place for everything. Only `npm run planets` uses it, never the page.                                                                                                                      |
+| `src/town/planner.ts`                                       | Lays out a planet: bends the ways monkeys take and finds a place for everything. Only `npm run planets` uses it, never the page.                                                                                                          |
 | `src/town/globe.ts`                                         | Where the planets are, and how their flat maps are wrapped around them.                                                                                                                                                                   |
 | `src/town/bend.ts`                                          | The shader that wraps everything drawn, with light, lamps and the dots of the old game console look.                                                                                                                                      |
-| `src/town/relief.ts`                                        | The height maps of the ground and the paths: hills, craters, banks, stones and cracks.                                                                                                                                                    |
-| `src/town/sites.ts`                                         | Decks and launch pads on a planet, and the paths and trails that every planet has.                                                                                                                                                        |
+| `src/town/relief.ts`                                        | The height maps of the ground: hills, craters and cracks.                                                                                                                                                                                 |
+| `src/town/sites.ts`                                         | Decks and launch pads on a planet, and the unseen ways and trails that every planet has.                                                                                                                                                  |
 | `src/town/ferry.ts`                                         | The timetable of the rocket between the planets: where it is at any time, and who sits in it.                                                                                                                                             |
 | `src/town/shuttle.ts`                                       | That rocket itself, with its lid and flames.                                                                                                                                                                                              |
 | `src/town/pilot.ts`                                         | The monkey in the saucer that circles both planets.                                                                                                                                                                                       |
@@ -73,9 +73,10 @@ measures.
 
 ## Every planet has a layout of its own
 
-`npm run planets` lays out the planets. It takes everything in `islands/features.ts`, bends the paths by the planet's
-style in `scripts/planets.mjs`, and tries places until everything fits: near the path, clear of each other, and with
-ways to every door. What comes out is in `islands/layouts.json`, so the page has nothing to work out. The launch site is
+`npm run planets` lays out the planets. It takes everything in `islands/features.ts`, bends the ways where monkeys walk
+by the planet's style in `scripts/planets.mjs`, and tries places until everything fits: clear of those ways and of each
+other, and with a way to every door. Nobody sees the ways. Two lead around the middle and part in some places, so that
+something can stand between them. Only low plants and pebbles may grow on them. What comes out is in `islands/layouts.json`, so the page has nothing to work out. The launch site is
 always on top.
 
 `npm run planets -- library 12` tries other layouts for one planet, from number 12 on. Run `npm run trial` afterwards,
@@ -84,14 +85,15 @@ because a layout can leave a monkey without a way to its work. Then take the nex
 `plot1` to `plot3` are fenced plots with building material, kept for something new. To build there, give the new thing
 that place in `features.ts` instead of the plot.
 
-## Hills and stones
+## Hills and cracks
 
-`relief.ts` says how high the ground is, in two steps. Hills, hollows, craters and the banks of paths move the corners of
-the ground when a planet is built. Cobblestones and cracks are too small for that, so they are a height map, which is
-drawn in code once and which the shader in `looks.ts` reads to darken the gaps and tilt the light.
+`relief.ts` says how high the ground is, in two steps. Hills, hollows and craters move the corners of the ground when a
+planet is built. Cracks are too small for that, so they are a height map, which is drawn in code once and which the
+shader in `looks.ts` reads to darken them and tilt the light.
 
-The ground stays even under decks, paths and sites, because feet and furniture stand at height 0. Put plants on it with
-`rooted` in `land.ts`, so they stand on a hill and not in it. `land` in `plan.ts` picks a planet's hills and craters.
+The ground stays even under decks and other sites, because furniture stands at height 0. Monkeys walk up and down the
+hills by `floorOf` in `plan.ts`. Put plants on the ground with `rooted` in `land.ts`, so they stand on a hill and not in
+it. `land` in `plan.ts` picks a planet's hills and craters.
 
 ## What keeps it fast
 
@@ -103,7 +105,7 @@ download.
 - **Animals cost no draws.** They are joints with shapes from `crowd.ts` hung on them, and each kind of shape is drawn
   once for all animals. Fireflies, smoke and light on the water are drawn the same way.
 - **What you can't see doesn't move.** A planet's animals stop while it is off screen.
-- **Lamplight is worked out, not added.** Lamps stand at even distances along the paths, so the shader knows them without
+- **Lamplight is worked out, not added.** Lamps stand at even distances around the middle, so the shader knows them without
   a list. Never add a light from three.js: every pixel on every planet would pay for it.
 - **Long faces are cut only as far as the curve needs.** `Batch.fine` does it. A big flat board costs more here than it
   looks.
@@ -121,7 +123,7 @@ for reduced motion.
 ## Changing a planet
 
 1. Add what you want to `src/town/islands/features.ts`: how much ground it takes, the points where monkeys stand, the
-   ways between them and the doors to the path. Build what stands there in `workshop.ts` or `library.ts` in the same
+   ways between them and the doors to those ways. Build what stands there in `workshop.ts` or `library.ts` in the same
    folder. Then run `npm run planets`.
 2. Look at the planet from all sides. Something worth looking at should be in view from each.
 3. Run `npm run budget` and `npm run trial`.

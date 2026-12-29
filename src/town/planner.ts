@@ -4,6 +4,7 @@ import { seeded } from './rand';
 import {
 	aroundPole,
 	beside,
+	LANE,
 	outside,
 	paths,
 	put,
@@ -11,6 +12,7 @@ import {
 	STEP,
 	trailOf,
 	TURNS,
+	lane,
 	WIDE,
 	type Feature,
 	type Laid,
@@ -28,6 +30,8 @@ export interface Style {
 	/** How often the middle path swings to the north and back on its way around, and how far. */
 	waves: number;
 	swing: number;
+	/** Where the two ways around the middle leave room for something between them, and how far each goes aside. */
+	gaps: [at: number, wide: number][];
 	/** How far the way around each pole is from it, and how much that changes. */
 	top: [r: number, more: number];
 	low: [r: number, more: number];
@@ -37,7 +41,7 @@ export interface Style {
 }
 
 /** Furthest from the middle that something may be on the band, where it still looks right. */
-const FAR = 5.5;
+const FAR = 5.8;
 /** Room between two things. */
 const GAP = 0.3;
 /** Longest way from a door to the path. */
@@ -83,7 +87,7 @@ const roomy = (site: Site, all: Site[]) => {
 	return true;
 };
 
-function bent({ waves, swing, top, low, up, down }: Style, rand: () => number): Layout {
+function bent({ waves, swing, gaps, top, low, up, down }: Style, rand: () => number): Layout {
 	const [a, b, c, d] = [rand(), rand(), rand(), rand()].map((n) => n * Math.PI * 2);
 	const all = (at: (turn: number) => number) =>
 		Array.from({ length: TURNS }, (_, i) => round(at((i / TURNS) * Math.PI * 2)));
@@ -93,7 +97,14 @@ function bent({ waves, swing, top, low, up, down }: Style, rand: () => number): 
 			r + more * (0.5 + 0.35 * Math.sin(t + from) + 0.15 * Math.sin(2 * t + from * 3));
 	return {
 		bends: all(
-			(t) => swing * (0.75 * Math.sin(waves * t + a) + 0.4 * Math.sin((waves - 1) * t + b))
+			(t) =>
+				swing *
+				(0.7 * Math.sin(waves * t + a) +
+					0.4 * Math.sin((waves - 1) * t + b) +
+					0.15 * Math.sin((waves + 2) * t + c))
+		),
+		parts: Array.from({ length: TURNS }, (_, i) =>
+			Math.max(LANE, ...gaps.map(([at, wide]) => (i === at || i === (at + 1) % TURNS ? wide : 0)))
 		),
 		top: all(egg(top, c)),
 		low: all(egg(low, d)),
@@ -120,13 +131,30 @@ function guess(f: Feature, layout: Layout, rand: () => number): Site {
 	const { base = 0 } = f;
 	// How deep it is, away from the path
 	const deep = Math.abs(Math.sin(base)) > 0.5 ? w : d;
-	const hop = 0.12 + rand() ** 1.5 * 1.3;
+	const hop = 0.12 + rand() ** 2 * 2.2;
+	if (zone === 'between') {
+		const wide = layout.parts.flatMap((n, i) => (n > LANE + 0.3 ? [i] : []));
+		const i = wide[Math.floor(rand() * wide.length)];
+		const u = (i > TURNS / 2 ? i - TURNS : i) + rand() - 0.5;
+		const [x, z, slope] = lane(layout, u, (rand() - 0.5) * 0.4);
+		return set(
+			f,
+			x,
+			z,
+			base - Math.atan(slope) + (rand() - 0.5) * 0.5 + (rand() < 0.5 ? Math.PI : 0)
+		);
+	}
 	if (zone === 'north' || zone === 'south') {
 		const side = zone === 'north' ? -1 : 1;
 		const [from, to] = f.within ?? [-TURNS / 2, TURNS / 2];
 		const u = from + rand() * (to - from);
-		const [x, z, slope] = beside(layout, u, side * (WIDE / 2 + hop + deep / 2));
-		const along = -Math.atan(slope) * (0.6 + rand() * 0.4) + (rand() - 0.5) * 0.12;
+		const [px, pz, slope] = lane(layout, u, side);
+		const off = side * (WIDE / 2 + hop + deep / 2);
+		const long = Math.hypot(1, slope);
+		const [x, z] = [px - (off * slope) / long, pz + off / long];
+		// Not in a row, but each a little turned, and long ones less
+		const along =
+			-Math.atan(slope) * (0.6 + rand() * 0.4) + ((rand() - 0.5) * 2.2) / (deep === w ? d : w);
 		return set(f, x, z, base + along + (side > 0 ? Math.PI : 0));
 	}
 	const pole = zone === 'top' ? NORTH : SOUTH;

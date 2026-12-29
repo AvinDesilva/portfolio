@@ -26,8 +26,8 @@ const pad: Feature = {
 const quarter = Math.PI / 2;
 
 const plots: Features = {
-	plot1: { from: [0, 0], near: ['north', 'south'], takes: [0, 0, 3.2, 2.5] },
-	plot2: { from: [0, 0], near: ['south', 'north'], takes: [0, 0, 3.2, 2.5] },
+	plot1: { from: [0, 0], near: ['between'], takes: [0, 0, 3.2, 2.5] },
+	plot2: { from: [0, 0], near: ['between', 'south', 'north'], takes: [0, 0, 3.2, 2.5] },
 	plot3: { from: [0, 0], near: ['top', 'low'], takes: [0, 0, 3.2, 2.5] }
 };
 
@@ -186,7 +186,7 @@ const workshop: Features = {
 		doors: ['logs']
 	},
 	dish: { from: [0, 0], near: ['middle of the bottom'], takes: [0, 0, 3, 2.6] },
-	buggy: { from: [0, 0], near: ['north', 'south'], takes: [0, 0, 3.6, 2.4] },
+	buggy: { from: [0, 0], near: ['between', 'north', 'south'], takes: [0, 0, 3.6, 2.4] },
 	panels: { from: [0, 0], near: ['low', 'south', 'north'], takes: [0, 0, 3.8, 2.4] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
 	forge: {
@@ -264,7 +264,7 @@ const library: Features = {
 	},
 	armchair: {
 		from: [3.5, -2],
-		near: ['north', 'top', 'south'],
+		near: ['north', 'low', 'south', 'top'],
 		deck: [3.5, -2.1, 4.4, 3.2],
 		points: { armchair: [3.5, -1.1], byArmchair: [2.5, -0.91] },
 		doors: ['armchair', 'byArmchair'],
@@ -289,7 +289,7 @@ const library: Features = {
 	},
 	typewriter: {
 		from: [0, 2.7],
-		near: ['north', 'south'],
+		near: ['north', 'south', 'low'],
 		deck: [0, 2.75, 4.7, 3.2],
 		points: {
 			typewriter: [-1.6, 1.6],
@@ -306,10 +306,10 @@ const library: Features = {
 			['sorting', 'byTypewriter']
 		]
 	},
-	archive: { from: [0, 0], near: ['north', 'top', 'south'], deck: [0, 0, 5, 2.9] },
+	archive: { from: [0, 0], near: ['low', 'north', 'south', 'top'], deck: [0, 0, 5, 2.9] },
 	story: {
 		from: [2.7, 2.1],
-		near: ['north', 'south'],
+		near: ['north', 'south', 'low'],
 		base: Math.PI,
 		deck: [2.7, 2, 3.7, 2.8],
 		points: {
@@ -337,7 +337,7 @@ const library: Features = {
 	},
 	crystals: { from: [0, 0], near: ['low', 'south'], takes: [0, 0, 3.4, 2.6] },
 	telescope: { from: [0, 0], near: ['top', 'north'], takes: [0, 0, 2.8, 2.6] },
-	flowers: { from: [0, 0], near: ['north', 'south'], takes: [0, 0, 3.6, 2.4] },
+	flowers: { from: [0, 0], near: ['between', 'north', 'south'], takes: [0, 0, 3.6, 2.4] },
 	saucer: { from: [0, 0], near: ['low', 'south'], takes: [0, 0, 3.6, 2.8] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
 	pond: {

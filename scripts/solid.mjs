@@ -42,10 +42,15 @@ export function triangles({ pos, col, count }, wanted) {
 	return list;
 }
 
-/** Everything solid at the height of a monkey's body. Leaves, which move in the wind, give way. */
-export const solids = (batch) =>
-	triangles(
-		batch,
-		(t, _, still) =>
-			still && Math.max(t[1], t[4], t[7]) > CLEAR.low && Math.min(t[1], t[4], t[7]) < CLEAR.high
-	);
+/**
+ * Everything solid at the height of a monkey's body, over the hills that `land` gives. Leaves, which move in the wind,
+ * give way.
+ */
+export const solids = (batch, land) =>
+	triangles(batch, (t, _, still) => {
+		if (!still) return false;
+		const [low, high] = [Math.min(t[1], t[4], t[7]), Math.max(t[1], t[4], t[7])];
+		if (high < CLEAR.low - 1 || low > CLEAR.high + 1) return false;
+		const ground = land(t[0], t[2]);
+		return high - ground > CLEAR.low && low - ground < CLEAR.high;
+	});

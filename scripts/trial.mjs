@@ -187,6 +187,8 @@ try {
 	const { travellers } = await load('walkers');
 	const { far: apart, chart, round, towards } = await load('globe');
 	const { Trails } = await load('spots');
+	const { landAt } = await load('relief');
+	const { plans } = await load('islands/plan');
 	const { Room } = await load('room');
 	const THREE = await vite.ssrLoadModule('three');
 	const { Color, Vector3 } = THREE;
@@ -213,7 +215,8 @@ try {
 			(t, [r, g, b]) =>
 				Math.abs(r - river.r) + Math.abs(g - river.g) + Math.abs(b - river.b) < 0.001
 		);
-		const solid = [...solids(parts.room), ...solids(parts.land)];
+		const hills = (x, z) => landAt(plans[island.id], { x, z });
+		const solid = [...solids(parts.room, hills), ...solids(parts.land, hills)];
 		const { points, ways } = island.trail;
 		let tightest = Infinity;
 		for (const way of part('ways') ? ways : [])
@@ -251,6 +254,16 @@ try {
 				seen.add(key);
 				const fine = nearest(x, z, solid) >= CLEAR.gap && nearest(x, z, water) >= DRY;
 				check(fine, `${island.name}: walker ${i + 1} touches something at ${key}`);
+			});
+
+		// Nobody is suddenly somewhere else
+		const were = [];
+		for (let t = 0; part('ways') && island === islands[0] && t < 360; t += 0.05)
+			walk.foresee(t).forEach((p, i) => {
+				const now = round(p, p.y ?? 0);
+				const far = were[i]?.distanceTo(now) ?? 0;
+				check(far < 0.5, `Walker ${i + 1} jumps by ${far.toFixed(1)} at ${t.toFixed(1)}`);
+				were[i] = now;
 			});
 
 		// The spots

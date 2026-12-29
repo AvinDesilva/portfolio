@@ -18,16 +18,16 @@ export interface Site {
 	disc?: number;
 	/** How much ground it takes without a floor. */
 	takes?: [x: number, z: number, w: number, d: number];
-	/** Points of the trail here, and the ways between them. A layout links them to the paths. */
+	/** Points of the trail here, and the ways between them. A layout links them to the ways around. */
 	points?: Record<string, [x: number, z: number]>;
 	ways?: string[][];
-	/** The turn that brings its front, which is the side of the path, towards the south. */
+	/** The turn that brings its front, which is the side of the nearest way, towards the south. */
 	base?: number;
 }
 
 /** What a planet has to have. The generator finds a place for it, which makes it a site. */
 export interface Feature extends Omit<Site, 'at' | 'turn'> {
-	/** Where it may be: beside the middle path, outside of the way around a pole, or in the middle of that. */
+	/** Where it may be: between the two ways around the middle, beside them, outside of the way around a pole, or in the middle of that. */
 	near: Zone[];
 	/** Between which points of the middle path it has to be, if it matters. */
 	within?: [from: number, to: number];
@@ -36,12 +36,14 @@ export interface Feature extends Omit<Site, 'at' | 'turn'> {
 	/** The points from which ways lead to the path. */
 	doors?: string[];
 }
-export type Zone = 'north' | 'south' | 'top' | 'low' | 'middle of the top' | 'middle of the bottom';
+export type Zone =
+	'between' | 'north' | 'south' | 'top' | 'low' | 'middle of the top' | 'middle of the bottom';
 
 /** How one planet is laid out. `npm run planets` makes these. */
 export interface Layout {
-	/** How far south the middle path is at each of its points. */
+	/** How far south the middle of the two ways around the planet is at each point, and how far each is from there. */
 	bends: number[];
+	parts: number[];
 	/** How far the way around each pole is from it, at each of its points. */
 	top: number[];
 	low: number[];
@@ -126,9 +128,10 @@ export const clear = (sites: Site[], p: Flat, room: number) =>
 /** How many points there are on the way once around, and how far apart they are. */
 export const TURNS = 14;
 export const STEP = ROUND / TURNS;
-/** How far the two lanes of the middle path are from its middle, and how wide that path is. */
+/** How close the two ways around the middle come to each other. Someone can go across there. */
 export const LANE = 0.65;
-export const WIDE = 2.4;
+/** How much room those need who walk. */
+export const WIDE = 1.1;
 
 const middle = (i: number) => ((i + TURNS / 2) % TURNS) - TURNS / 2;
 /** A smooth line through values at every point once around: its height at `u`, and how steep it is there. */
@@ -151,6 +154,10 @@ export function beside(
 	return [u * STEP - (off * slope) / long, z + off / long, slope];
 }
 
+/** A place on the way around the middle: -1 for the northern one, 1 for the southern one, or in between. */
+export const lane = (layout: Layout, u: number, side: number) =>
+	beside(layout, u, side * smoothed(layout.parts, u)[0]);
+
 /** The point `i` of the way around the pole, `r` from it. */
 export function aroundPole(pole: number, i: number, r: number): [x: number, z: number] {
 	const a = (i / TURNS) * Math.PI * 2;
@@ -170,27 +177,29 @@ const crossing = (
 };
 /** A place on the way from the middle path up to the seam, `k` from 0 to 1. */
 export function climb(layout: Layout, pole: number, way: [number, number], k: number) {
-	const [x, z] = beside(layout, middle(way[0]), Math.sign(pole) * LANE);
+	const [x, z] = lane(layout, middle(way[0]), Math.sign(pole));
 	const [, toX, toZ] = crossing(pole, way);
 	return [x + (toX - x) * k, z + (toZ - z) * k] as [x: number, z: number];
 }
 
 /**
- * The trail of a planet. Two lanes lead around its middle, `n0` to `n13` on the north side and `s0` to `s13` on the
+ * The trail of a planet, which nobody sees. Two lanes lead around its middle, `n0` to `n13` on the north side and `s0` to `s13` on the
  * south side, with a way around each pole, `top0` and `low0` to 13, and ways between them. Its sites add their own.
  */
 export function trailOf({ layout, sites }: Laid): Trail {
 	const points: Trail['points'] = {};
 	const ways: string[][] = [];
-	const lane = (i: number, off: number) =>
-		beside(layout, middle(i), off).slice(0, 2) as [number, number];
+	const at = (i: number, side: number) =>
+		lane(layout, middle(i), side).slice(0, 2) as [number, number];
 	for (let i = 0; i < TURNS; i++) {
 		const next = (i + 1) % TURNS;
-		points[`n${i}`] = lane(i, -LANE);
-		points[`s${i}`] = lane(i, LANE);
+		points[`n${i}`] = at(i, -1);
+		points[`s${i}`] = at(i, 1);
 		points[`top${i}`] = aroundPole(NORTH, i, layout.top[i]);
 		points[`low${i}`] = aroundPole(SOUTH, i, layout.low[i]);
-		ways.push([`n${next}`, `n${i}`, `s${i}`, `s${next}`]);
+		ways.push([`n${next}`, `n${i}`], [`s${i}`, `s${next}`]);
+		// Something may stand between them where they are far apart
+		if (layout.parts[i] < LANE + 0.3) ways.push([`n${i}`, `s${i}`]);
 		ways.push([`top${i}`, `top${next}`], [`low${i}`, `low${next}`]);
 	}
 	for (const [pole, list, name] of [
@@ -219,16 +228,17 @@ const line = (n: number, at: (k: number) => [number, number, ...number[]]) =>
 const between = ([ax, az]: [number, number], [bx, bz]: [number, number]) =>
 	line(6, (k) => [ax + (bx - ax) * k, az + (bz - az) * k]);
 
-/** The middle of every path on a planet, in short steps, and how wide it is. */
+/** Every way on a planet where someone walks, in short steps, and how much room it needs. */
 export function* paths(planet: Laid): Generator<{ line: Flat[]; wide: number }> {
 	const { layout } = planet;
-	yield { line: line(84, (k) => beside(layout, (k - 0.5) * TURNS)), wide: WIDE };
+	for (const side of [-1, 1])
+		yield { line: line(84, (k) => lane(layout, (k - 0.5) * TURNS, side)), wide: WIDE };
 	for (const [pole, list] of [
 		[NORTH, layout.up],
 		[SOUTH, layout.down]
 	] as const) {
 		const ring = (k: number) => aroundPole(pole, k * TURNS, ringAt(layout, pole, k * TURNS));
-		yield { line: line(42, ring), wide: 1.1 };
+		yield { line: line(42, ring), wide: WIDE };
 		for (const way of list) {
 			const [i] = crossing(pole, way);
 			const to = way[0] + way[1];

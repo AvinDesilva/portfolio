@@ -8,7 +8,7 @@ import { lasts, shuffled, turning, walked, wrap } from './gait';
 import { ink } from './kit';
 import { sitAboard, type Foresee, type Place } from './life';
 import { Monkey, PACE, type Stance } from './monkey';
-import { aroundPole, beside, climb, LANE, put, ringAt, STEP, TURNS } from './sites';
+import { aroundPole, climb, lane as laneOf, put, ringAt, STEP, TURNS } from './sites';
 
 /** Even steps along a way over a planet, worked out once. Finding a place on it then costs the same however long it is. */
 export class Track {
@@ -137,7 +137,8 @@ function course(track: Track, lap: number, all: Stop[], closed: boolean) {
 		for (const one of legs) {
 			leg = one;
 			const whole = one.stay + lasts(one.far, speed);
-			if (time < from + whole) break;
+			// Whoever is there early stays at the end
+			if (time < from + whole || one === legs[legs.length - 1]) break;
 			from += whole;
 		}
 		const { stop, turn, stay } = leg;
@@ -345,7 +346,7 @@ const on = (port: Port, site: string, x: number, z: number): [number, number] =>
 /** A point of the southern lane, where those who go around walk: `by` further than where a site is. */
 const lane = (port: Port, site: string, by = 0): [number, number] => {
 	const { at } = plans[port].sites[site as never] as { at: [number, number] };
-	const [x, z] = beside(plans[port].layout, at[0] / STEP + by, LANE);
+	const [x, z] = laneOf(plans[port].layout, at[0] / STEP + by, 1);
 	return [places[port].x + x, z];
 };
 
@@ -428,7 +429,7 @@ const sights: Stop[] = [
 const round = (port: Port) =>
 	new Track(
 		Array.from({ length: TURNS }, (_, i) => {
-			const [x, z] = beside(plans[port].layout, i > TURNS / 2 ? i - TURNS : i, LANE);
+			const [x, z] = laneOf(plans[port].layout, i > TURNS / 2 ? i - TURNS : i, 1);
 			return { x: places[port].x + x, z };
 		}),
 		true
@@ -446,7 +447,7 @@ const outing = (port: Port) => {
 	/** Leaves the northern lane for the southern one, and comes back to it at the end. */
 	const cross = (i: number) => {
 		const k = Math.min(i - west, east - i);
-		return at(beside(layout, i, LANE * (1 - 2 * smooth((0.8 - k) / 0.7))));
+		return at(laneOf(layout, i, 1 - 2 * smooth((0.8 - k) / 0.7)));
 	};
 	const front = [];
 	for (let i = west + 2; i <= east - 2; i++) front.push(i);

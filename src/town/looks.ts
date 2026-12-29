@@ -89,8 +89,7 @@ const RELIEF = `
 		vec2 dy = dFdy(at);
 		float big = max(length(dx), length(dy));
 		vec2 fine = big > 1.0 ? vec2(0.0) : vec2(1.0);
-		vec2 both = textureGrad(relief, at / ${TILE.toFixed(5)}, dx * fine / ${TILE.toFixed(5)}, dy * fine / ${TILE.toFixed(5)}).rg;
-		raised = mix(both.g, both.r, step(0.5, onPath));
+		raised = textureGrad(relief, at / ${TILE.toFixed(5)}, dx * fine / ${TILE.toFixed(5)}, dy * fine / ${TILE.toFixed(5)}).r;
 	}`;
 /** Tilts the light on the ground as its height map says, the way three.js does it for a bump map. */
 const BUMPS = `
@@ -100,7 +99,7 @@ const BUMPS = `
 		vec3 r1 = cross(py, normal);
 		vec3 r2 = cross(normal, px);
 		float det = dot(px, r1);
-		float high = raised * mix(0.17, 0.05, step(0.5, onPath));
+		float high = raised * 0.17;
 		vec2 slope = clamp(vec2(dFdx(high), dFdy(high)), -0.09, 0.09);
 		normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
 	}`;
@@ -140,7 +139,7 @@ export function createLooks() {
 				${look.hue ? 'varying float flatX;' : ''}
 				${look.thin ? 'varying float high;\nvarying float facing;' : ''}
 				${look.lamp ? 'varying vec3 lampAt;' : ''}
-				${look.ball ? 'varying vec3 flatBall;\nvarying float onPath;' : ''}`;
+				${look.ball ? 'varying vec3 flatBall;' : ''}`;
 			let move = '';
 			// Gusts travel over the islands the same way as the clouds in `sky.ts`. A plant leans with a gust and
 			// swings back, and its leaves flutter. All of it depends only on the place, so that nothing tears.
@@ -184,7 +183,6 @@ export function createLooks() {
 					${look.bright ? '' : 'uniform vec3 homes[2];'}
 					${look.ball ? BALL : BEND}
 					${look.helmet ? 'varying vec3 out3;' : ''}
-					${look.ball ? 'attribute float stony;' : ''}
 					${shared}`
 				)
 				.replace('#include <begin_vertex>', `#include <begin_vertex>\n${move}`)
@@ -196,7 +194,7 @@ export function createLooks() {
 					${look.helmet ? GLASS : ''}
 					${look.thin ? 'high = flatOne.y;\nfacing = normalize(mat3(viewMatrix) * (bend(flatOne + vec3(0.0, 0.5, 0.0)) - roundOne)).z;' : ''}
 					${look.lamp ? LAMP : ''}
-					${look.ball ? 'flatBall = flatOne;\nonPath = stony;' : ''}`
+					${look.ball ? 'flatBall = flatOne;' : ''}`
 				);
 			let fragment = shader.fragmentShader.replace(
 				'#include <common>',
@@ -255,7 +253,7 @@ export function createLooks() {
 						`#include <color_fragment>
 						float raised;
 						${RELIEF}
-						diffuseColor.rgb *= mix(0.62 + 0.72 * raised, 0.88 + 0.4 * raised, step(0.5, onPath));`
+						diffuseColor.rgb *= 0.62 + 0.72 * raised;`
 					)
 					.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMPS}`);
 			if (look.lamp)

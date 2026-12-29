@@ -3,27 +3,23 @@ import {
 	LinearFilter,
 	LinearMipmapLinearFilter,
 	RepeatWrapping,
-	RGFormat,
+	RedFormat,
 	Vector3
 } from 'three';
 import { smooth } from './ease';
 import { chart, home, out, R, ROUND, type Flat } from './globe';
 import { seeded } from './rand';
-import { outside, paths, type Laid } from './sites';
+import { offPath, outside, type Laid } from './sites';
 
 /**
- * How high the ground of a planet is: the height map that displaces its surface and its paths. It is worked out from the
- * way out of the planet's middle, so it goes on over the edges of the flat maps. Whoever walks, sits or works is on even
- * ground, so only the open land between the paths and sites has hills.
+ * How high the ground of a planet is: the height map that displaces its surface. It is worked out from the way out of
+ * the planet's middle, so it goes on over the edges of the flat maps. Decks and other sites are on even ground, and
+ * everything else has hills, which `floorOf` in `plan.ts` lets monkeys walk over.
  */
 
-/** How deep the paths lie in the ground, and how high and wide their banks are. */
-const BANK = { high: 0.13, wide: 0.42 };
 /** How many corners the height map has to each side, and how much ground it covers before it repeats. */
 const SIDE = 256;
 export const TILE = ROUND / 14;
-/** How many stones of a path lie side by side on it. */
-const STONES = 6;
 
 /** A random number from -1 to 1 for each corner of a grid. */
 function dice(x: number, y: number, z: number, seed: number) {
@@ -60,49 +56,29 @@ export const noise =
 	};
 
 /**
- * The height map of everything too small for corners of its own, as bytes: first the stones of a path, and then the
- * cracked ground. It goes on without a seam where it repeats.
+ * The height map of everything too small for corners of its own, as bytes: lumps, and the
+ * cracks between them. It goes on without a seam where it repeats.
  */
 const heights = (() => {
-	const map = new Uint8Array(SIDE * SIDE * 2);
+	const map = new Uint8Array(SIDE * SIDE);
 	const coarse = noise(21, 5);
 	const middle = noise(22, 11);
 	const fine = noise(23, 26);
 	for (let k = 0; k < SIDE; k++)
 		for (let i = 0; i < SIDE; i++) {
 			const [u, v] = [i / SIDE, k / SIDE];
-			// Every stone fills the ground that is nearest to its middle
-			const [x, y] = [u * STONES, v * STONES];
-			let [first, second, own] = [9, 9, 0];
-			for (let a = -1; a < 2; a++)
-				for (let b = -1; b < 2; b++) {
-					const [p, q] = [Math.floor(x) + a, Math.floor(y) + b];
-					const [pp, qq] = [(p + STONES) % STONES, (q + STONES) % STONES];
-					const far = Math.hypot(
-						p + 0.5 + dice(pp, qq, 1, 5) * 0.32 - x,
-						q + 0.5 + dice(pp, qq, 2, 5) * 0.32 - y
-					);
-					if (far < first) [second, first, own] = [first, far, dice(pp, qq, 3, 5)];
-					else if (far < second) second = far;
-				}
 			const grain = fine(u * 26, v * 26, 0);
-			const dome = smooth((second - first) / 0.5);
-			// Worn down in places, where sand has covered the stones
-			const worn = smooth(0.55 + coarse(u * 5, v * 5, 3.5) * 0.9);
-			const stone = 0.5 + (dome * (0.8 + own * 0.25) - 0.5) * (0.25 + 0.75 * worn) + grain * 0.1;
 			// Lumps, with cracks between them
 			const lumps = 0.5 + coarse(u * 5, v * 5, 0) * 0.35 + middle(u * 11, v * 11, 0) * 0.25;
 			const crack = smooth(Math.abs(middle(u * 11, v * 11, 7.5)) / 0.12);
 			const rock = (lumps + grain * 0.12) * (0.45 + 0.55 * crack);
-			const at = (k * SIDE + i) * 2;
-			map[at] = Math.min(1, Math.max(0, stone)) * 255;
-			map[at + 1] = Math.min(1, Math.max(0, rock)) * 255;
+			map[k * SIDE + i] = Math.min(1, Math.max(0, rock)) * 255;
 		}
 	return map;
 })();
 /** The same for the graphics card. */
 export function heightMap() {
-	const map = new DataTexture(heights, SIDE, SIDE, RGFormat);
+	const map = new DataTexture(heights, SIDE, SIDE, RedFormat);
 	map.wrapS = map.wrapT = RepeatWrapping;
 	map.magFilter = LinearFilter;
 	map.minFilter = LinearMipmapLinearFilter;
@@ -110,13 +86,6 @@ export function heightMap() {
 	map.needsUpdate = true;
 	return map;
 }
-/** How high the stones of a path are at a place, from 0 to 1. */
-function stoneAt({ x, z }: Flat) {
-	const c = chart(z) * 100;
-	const wrap = (n: number) => Math.floor((n / TILE - Math.floor(n / TILE)) * SIDE) % SIDE;
-	return heights[(wrap(z - c) * SIDE + wrap(x)) * 2] / 255;
-}
-
 /** Craters all over a ball. `wide` is the angle from the middle of one to its rim. */
 export function craters(
 	seed: number,
@@ -145,11 +114,8 @@ export function craters(
 
 /** What the ground is like at one place. */
 export interface Ground {
-	/** How high it is, and the surface of a path there. */
+	/** How high it is. */
 	land: number;
-	path: number;
-	/** How far it is from the edge of the nearest path. On a path, it is less than nothing. */
-	edge: number;
 	/** How deep it is in a crater. */
 	dip: number;
 }
@@ -161,40 +127,6 @@ export function reliefOf(planet: Laid) {
 	if (before) return before;
 	const { seed, craters: count } = planet.land;
 	const hills = noise(seed);
-	/** Pieces of the paths: where each begins, the way to its end, and half its width. */
-	const list: number[] = [];
-	const [a, b] = [new Vector3(), new Vector3()];
-	for (const { line, wide } of paths(planet))
-		for (let i = 1; i < line.length; i++) {
-			out(line[i - 1], a).multiplyScalar(R);
-			out(line[i], b).multiplyScalar(R).sub(a);
-			list.push(a.x, a.y, a.z, b.x, b.y, b.z, 1 / Math.max(1e-6, b.lengthSq()), wide / 2);
-		}
-	const pieces = new Float64Array(list);
-	/** How far it is from the edge of the nearest path. */
-	const toPath = (way: Vector3) => {
-		const x = way.x * R;
-		const y = way.y * R;
-		const z = way.z * R;
-		let least = Infinity;
-		for (let i = 0; i < pieces.length; i += 8) {
-			let dx = x - pieces[i];
-			let dy = y - pieces[i + 1];
-			let dz = z - pieces[i + 2];
-			// Too far away to be the nearest: no piece is as long as 1
-			const most = least + pieces[i + 7] + 1;
-			if (dx * dx + dy * dy + dz * dz > most * most) continue;
-			const ex = pieces[i + 3];
-			const ey = pieces[i + 4];
-			const ez = pieces[i + 5];
-			const k = Math.min(1, Math.max(0, (dx * ex + dy * ey + dz * ez) * pieces[i + 6]));
-			dx -= ex * k;
-			dy -= ey * k;
-			dz -= ez * k;
-			least = Math.min(least, Math.sqrt(dx * dx + dy * dy + dz * dz) - pieces[i + 7]);
-		}
-		return least;
-	};
 	const sites = Object.values(planet.sites).map((site) => {
 		const [x, z] = site.at;
 		const [, , w, d] = site.deck ?? site.takes ?? [0, 0, 5, 5];
@@ -212,36 +144,18 @@ export function reliefOf(planet: Laid) {
 	const dent = craters(seed, count, (way, wide) => {
 		const room = wide * R * 1.1;
 		const p = home(way);
-		return toPath(way) > room && Object.values(planet.sites).every((s) => outside(s, p) > room);
+		return (
+			offPath(planet, p) > room && Object.values(planet.sites).every((s) => outside(s, p) > room)
+		);
 	});
 	const find = (way: Vector3): Ground => {
-		const edge = toPath(way);
-		const p = home(way);
-		const site = toSite(way, p);
 		const { x, y, z } = way;
-		const dip = Math.max(0, dent(way));
-		const rim = Math.max(0, -dent(way));
-		// Hills, with ridges on top of them, wherever there is room
-		const open = smooth((Math.min(edge, site) - 0.12) / 0.85);
+		const deep = dent(way);
+		// Hills, with ridges on top of them, wherever nothing needs even ground
+		const open = smooth((toSite(way, home(way)) - 0.12) / 0.85);
 		const high = hills(x * 5, y * 5, z * 5);
 		const ridge = 1 - Math.abs(hills(x * 11 + 7, y * 11, z * 11)) * 2;
-		let land = open * (0.16 + high * 0.32 + ridge * 0.13) + (rim - dip) * R;
-		// Its bank, if nothing stands there
-		const bank = smooth((site - 0.03) / 0.3);
-		if (edge < BANK.wide + 0.3)
-			land = Math.max(land, bank * BANK.high * (1 - smooth((edge - 0.2) / BANK.wide)));
-		// Out of sight below a path
-		if (edge < 0.12) land = -0.14;
-		const worn = 0.01 + stoneAt(p) * 0.025;
-		// Up its bank, and down again behind that
-		const up = smooth((edge + 0.12) / 0.26) * (1 - smooth((edge - 0.16) / 0.22));
-		const path =
-			edge < -0.12
-				? worn
-				: worn * (1 - smooth((edge + 0.12) / 0.2)) +
-					up * (0.02 + bank * BANK.high) -
-					smooth((edge - 0.2) / 0.2) * 0.1;
-		return { land, path, edge, dip };
+		return { land: open * (0.06 + high * 0.32 + ridge * 0.1) - deep * R, dip: Math.max(0, deep) };
 	};
 	known.set(planet, find);
 	return find;

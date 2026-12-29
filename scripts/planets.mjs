@@ -12,11 +12,15 @@ import { CLEAR, nearest, solids } from './solid.mjs';
 const FILE = 'src/town/islands/layouts.json';
 /** How the planets differ. A new planet needs a line here. */
 const STYLES = {
-	// Two wide swings, and a small way around the top
+	// Two wide swings, and a small way around the top. Nobody sees these ways, but everything stands beside them
 	workshop: {
 		waves: 2,
-		swing: 1.9,
-		top: [3.1, 0.5],
+		swing: 1.7,
+		gaps: [
+			[4, 2.1],
+			[8, 2.1]
+		],
+		top: [3.1, 0.9],
 		low: [3.2, 1.6],
 		up: [
 			[11, 0],
@@ -29,22 +33,21 @@ const STYLES = {
 			[8, -1]
 		]
 	},
-	// Shorter bends, and a wide way around the top
+	// Shorter bends
 	library: {
 		waves: 3,
 		swing: 1.2,
-		top: [3.3, 1],
+		gaps: [[8, 2.1]],
+		top: [3.1, 0.6],
 		low: [3.2, 0.4],
 		up: [
 			[10, 1],
 			[4, 0],
-			[7, -1],
-			[2, 0]
+			[7, -1]
 		],
 		down: [
 			[0, -1],
-			[5, 1],
-			[10, 0]
+			[6, 1]
 		]
 	}
 };
@@ -56,11 +59,14 @@ async function prune(layouts) {
 	const { Batch } = await vite.ssrLoadModule('/src/town/kit.ts');
 	const { Troop } = await vite.ssrLoadModule('/src/town/crowd.ts');
 	const { towards } = await vite.ssrLoadModule('/src/town/globe.ts');
+	const { landAt } = await vite.ssrLoadModule('/src/town/relief.ts');
+	const { plans } = await vite.ssrLoadModule('/src/town/islands/plan.ts');
 	for (const { id, at, land, furnish, trail } of islands) {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 		land(parts);
 		furnish(parts, new Troop(at));
-		const solid = [...solids(parts.room), ...solids(parts.land)];
+		const hills = (x, z) => landAt(plans[id], { x, z });
+		const solid = [...solids(parts.room, hills), ...solids(parts.land, hills)];
 		const fine = ([door, to]) => {
 			const [[x, z], end] = [trail.points[door], trail.points[to]];
 			const [dx, dz] = towards({ x, z }, { x: end[0], z: end[1] });
