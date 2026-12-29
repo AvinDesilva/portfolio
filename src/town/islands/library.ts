@@ -37,8 +37,8 @@ const perch = new Vector3(-6.6, 3.85, -4.6);
 
 /** The dock behind the room: where it leaves the grass, and where it ends. */
 const dock = { x: -1.2, from: -6.4, to: -11, wide: 2, top: 0.2 };
-/** Where the pelican lands. */
-export const landing = new Vector3(dock.x + 0.4, dock.top, dock.to + 0.25).add(at);
+/** Where the pelican lands: at the very end, between the lanterns, so there is room for its beak. */
+export const landing = new Vector3(dock.x, dock.top, dock.to + 0.12).add(at);
 
 /** The sandy path around the room. */
 const round = loop([
@@ -152,7 +152,7 @@ function pier(b: Batch, glow: Batch, rand: () => number) {
 		);
 	b.box(wide - 0.3, 0.1, 0.5, ink.stone, x, 0, from + 0.3);
 	for (const s of [-1, 1]) {
-		const side = x + s * (wide / 2 - 0.15);
+		const side = x + s * (wide / 2 - 0.1);
 		b.box(0.14, 0.14, from - to, ink.woodDark, side, top - 0.22, (from + to) / 2);
 		for (const z of [to + 0.25, to + 1.9]) {
 			b.rod([side, top - 0.12, z], [side, -2.8, -7.2], 0.08, ink.wood, 6);
@@ -1036,7 +1036,7 @@ function outdoors(crew: Troop, life: Life) {
 	});
 	const lookoutSpot = new Spot(crew, {
 		name: 'waiting for the pelican',
-		at: [-1.3, dock.top, -7.8],
+		at: [-0.75, 0.1, -6.1],
 		facing: 2.88,
 		door: 'pier',
 		next: ['reading at the bookcase', 'looking for a book'],

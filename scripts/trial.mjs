@@ -36,6 +36,8 @@ const AWAY = 2400;
 const OVER = { head: 1.7, body: 0.55 };
 /** Closest that the middle of a tail may get to anything solid, and to the middle of its own head. */
 const TAIL = { gap: 0.055, head: 0.42 };
+/** Seconds of the pelican's visit that are watched, at 15 a second. */
+const VISIT = [5, 19];
 
 const vite = await createServer({
 	server: { middlewareMode: true, hmr: false, ws: false, watch: null },
@@ -114,6 +116,108 @@ const like = (a, b) => {
 	return flat(a).every((n, i) => Math.abs(n - other[i]) < 1e-6);
 };
 
+/** Whether `o` hangs on `root`, however many joints are between them. */
+const partOf = (o, root) => !!o && (o === root || partOf(o.parent, root));
+
+/**
+ * Watches the pelican bring its books. Nothing of it may go through the monkey who takes them, except the parcel
+ * between its hands, and its wings and beak may not go through the dock or its lanterns.
+ */
+async function watchPelican(THREE) {
+	const { islands } = await load('islands/index');
+	const { landing } = await load('islands/library');
+	const { Crowd, Troop } = await load('crowd');
+	const { Batch } = await load('kit');
+	const { pelican } = await load('pelican');
+	const { Box3, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3 } = THREE;
+	const { at, land, furnish } = islands.find(({ id }) => id === 'library');
+	const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
+	land(parts);
+	furnish(parts, new Troop(at, 10));
+	const spot = landing.clone().sub(at);
+	const solid = [parts.room, parts.land, parts.glow]
+		.flatMap((batch) => firm(batch, THREE))
+		.filter(({ box }) => box.distanceToPoint(spot) < 4);
+
+	const crowd = new Crowd();
+	const post = crowd.add(new Troop());
+	const { act, legs, parcel, skins } = pelican(post, landing);
+	post.act = act;
+	grow(post);
+	const [bird, keeper] = post.animals;
+	crowd.build(new MeshBasicMaterial());
+	/** Points all over a shape. A box has only corners, so it gets some in between. */
+	const points = new Map();
+	const sizes = new Map();
+	for (const { part, mesh } of crowd.drawn) {
+		const { position } = mesh.geometry.attributes;
+		const list = [];
+		if (part === 'box')
+			for (let i = 0; i < 9 * 3 * 7; i++)
+				list.push(
+					new Vector3((i % 9) / 8, (Math.floor(i / 9) % 3) / 2, Math.floor(i / 27) / 6).addScalar(
+						-0.5
+					)
+				);
+		else
+			for (let i = 0; i < position.count; i++)
+				list.push(new Vector3().fromBufferAttribute(position, i));
+		points.set(part, list);
+		const box = new Box3().setFromPoints(list);
+		sizes.set(part, [box.getCenter(new Vector3()), box.getSize(new Vector3()).multiplyScalar(0.5)]);
+	}
+	const flies = post.hung.filter(([, { on }]) => partOf(on, bird.root));
+	const waits = post.hung.filter(
+		([part, { on }]) => partOf(on, keeper.root) && !/tail|shade|box/.test(part)
+	);
+	const placed = ({ on, at }) => new Matrix4().multiplyMatrices(on.matrixWorld, at);
+	const camera = new PerspectiveCamera();
+	const close = new Vector3();
+	for (let t = VISIT[0]; t < VISIT[1]; t += 1 / 15) {
+		crowd.update(t, 1, camera);
+		const bodies = waits.map(([part, hung]) => [part, hung, placed(hung).invert()]);
+		/** What bends, and the head, each as points. */
+		const soft = skins.map(({ on, geometry }, i) => {
+			const { position } = geometry.attributes;
+			const list = Array.from({ length: position.count }, (_, k) =>
+				new Vector3().fromBufferAttribute(position, k)
+			);
+			return [['wings', 'head'][i], { on, at: new Matrix4() }, list];
+		});
+		for (const [part, hung, own] of [...flies, ...soft]) {
+			const m = placed(hung);
+			if (m.getMaxScaleOnAxis() < 0.001) continue;
+			const now = (own ?? points.get(part)).map((p) => p.clone().applyMatrix4(m));
+			const carried = partOf(hung.on, parcel);
+			for (const [name, { on }, inverse] of bodies) {
+				const arm = [...keeper.arms, ...keeper.elbows, ...keeper.hands].includes(on);
+				if (carried && arm) continue;
+				const [middle, half] = sizes.get(name);
+				const through = now.some(
+					(p) => close.copy(p).applyMatrix4(inverse).sub(middle).divide(half).length() < 1
+				);
+				check(
+					!through,
+					`The pelican's ${part} goes through the monkey's ${name} at ${t.toFixed(1)}`
+				);
+			}
+			// Its feet stand on the dock
+			if (legs.some((leg) => partOf(hung.on, leg))) continue;
+			const here = now.map((p) => p.sub(at));
+			const box = new Box3().setFromPoints(here).expandByScalar(0.02);
+			const near = solid.filter((one) => one.box.intersectsBox(box));
+			const touches = here.some((p) =>
+				near.some(
+					(one) =>
+						one.box.distanceToPoint(p) < 0.02 &&
+						one.closestPointToPoint(p, close).distanceTo(p) < 0.02
+				)
+			);
+			check(!touches, `The pelican's ${part} goes through the dock at ${t.toFixed(1)}`);
+		}
+	}
+}
+
 try {
 	const { islands, neighbours, trails } = await load('islands/index');
 	const { Batch, ink } = await load('kit');
@@ -125,6 +229,7 @@ try {
 	const { Room } = await load('room');
 	const THREE = await vite.ssrLoadModule('three');
 	const { Color, Quaternion, Vector3 } = THREE;
+	await watchPelican(THREE);
 	const network = trails();
 	const walk = travellers(new Troop());
 	const doors = [];

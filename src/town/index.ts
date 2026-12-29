@@ -388,7 +388,7 @@ export async function createTown(o: Options) {
 	// Lands at the library, however high that is
 	const post = crowd.add(new Troop());
 	pin(post.node.position, nearest(landing.x, landing.z));
-	post.act = pelican(post, landing);
+	post.act = pelican(post, landing).act;
 	const { canoe, paddle } = paddler(roamers);
 	const envelope = balloon(new Batch()).build(looks.balloon, false);
 	roamers.act = (t) => {
@@ -402,7 +402,7 @@ export async function createTown(o: Options) {
 	const pools = lamplight();
 	const fill = new AmbientLight();
 	const { sun, cover } = moonlight();
-	scene.add(envelope, crowd.build(looks.fur, looks.spark), pools.mesh, fill, sun);
+	scene.add(envelope, crowd.build(looks.fur, looks.spark, looks.skin), pools.mesh, fill, sun);
 	await breathe();
 
 	const rider = createRider();
