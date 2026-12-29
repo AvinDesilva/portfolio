@@ -38,13 +38,11 @@ import {
 } from './globe';
 import { createGlow } from './glow';
 import {
-	front,
-	frontWide,
 	islands,
 	level,
 	neighbours,
-	opened,
 	overview,
+	slanted,
 	tall,
 	upright,
 	viewOf,
@@ -111,15 +109,11 @@ export interface Options {
 const tallness = (width: number, height: number) => clamp((height / width - 1.5) / 0.4, 0, 1);
 
 /**
- * Which screen of a folding phone the page is on, if any. Half of the inside screen counts as the front one, which is
- * as large. Both are nearly square, unlike those of other phones, and smaller than a tablet.
+ * From this width on the planets are side by side: that of an iPhone Duo that is open and held upright. On narrower pages
+ * one is above the other, unless there is no height for that.
  */
-const foldOf = (width: number, height: number) => {
-	const long = Math.max(screen.width, screen.height);
-	const short = Math.min(screen.width, screen.height);
-	if (long > 1000 || long > 1.6 * short || !matchMedia('(pointer: coarse)').matches) return null;
-	return Math.max(width, height) < 660 ? 'front' : 'inside';
-};
+const DUO = 626;
+const besideOn = (width: number, height: number) => width >= DUO || width > height;
 
 /** The page is drawn in large pixels, as old consoles did: this many of the page's own for each. Fewer on phones. */
 const PIXEL = { wide: 1.35, narrow: 1.1 };
@@ -366,9 +360,9 @@ export async function createTown(o: Options) {
 	let anchor: Port | null = null;
 	/** Whether everything is seen from straight aside, without any tilt. */
 	let flat = false;
-	/** The screen of a folding phone. On the front one only one planet is shown at first. */
-	let fold: ReturnType<typeof foldOf> = null;
-	/** Until when the view glides on after the phone was opened or folded. */
+	/** Whether the planets are side by side, instead of one above the other. */
+	let beside = true;
+	/** Until when the view glides on after that has changed, such as when a phone is unfolded. */
 	let unfolding = 0;
 	/** The project being looked at up close, if any. */
 	let item: string | null = null;
@@ -408,12 +402,8 @@ export async function createTown(o: Options) {
 	const goal = () => {
 		const i = margins;
 		const w = width - i.left - i.right;
-		const wide = width > height;
-		// The front screen held sideways is so low that the planet goes between the heading and the dice.
-		const top = fold === 'front' && wide && !place ? 8 : i.top;
-		const h = height - top - i.bottom;
-		const both = flat ? level : fold === 'inside' ? opened : overview;
-		const all = fold === 'front' ? (wide ? frontWide : front) : w < h ? stacked : both;
+		const h = height - i.top - i.bottom;
+		const all = !beside ? stacked : w < h ? slanted : flat ? level : overview;
 		const close = item ? closeUps[item] : null;
 		const view = place ? viewOf(place.id) : all;
 		const { w: v } = scratch;
@@ -437,7 +427,7 @@ export async function createTown(o: Options) {
 			py: hand.y,
 			span: Math.max(size.w / w, size.h / h) / hand.zoom,
 			cx: i.left + w / 2,
-			cy: top + h / 2,
+			cy: i.top + h / 2,
 			turn: (close?.turn ?? view.turn + drift) + hand.turn,
 			apart: view.apart,
 			wide: view.wide,
@@ -661,11 +651,11 @@ export async function createTown(o: Options) {
 		const before = width;
 		width = o.canvas.clientWidth || 1;
 		height = o.canvas.clientHeight || 1;
-		const was = fold;
-		fold = foldOf(width, height);
-		if (fold !== was && before > 1 && !o.calm) unfolding = performance.now() + 2500;
+		const was = beside;
+		beside = besideOn(width, height);
+		if (beside !== was && before > 1 && !o.calm) unfolding = performance.now() + 2500;
 		// What was moved by hand was seen from another place.
-		if (fold !== was && !place) settleView();
+		if (beside !== was && !place) settleView();
 		renderer.setPixelRatio(1 / (width < 720 ? PIXEL.narrow : PIXEL.wide));
 		renderer.setSize(width, height, false);
 		glow.resize();

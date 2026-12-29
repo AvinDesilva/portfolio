@@ -86,8 +86,8 @@ export const overview: View = {
 };
 // On a phone one planet stays above the other.
 export const upright: View = {
-	at: middle(-0.3),
-	w: 26.8,
+	at: new Vector3(-0.5, -0.3, 0),
+	w: 27.4,
 	h: 44,
 	turn: 0,
 	apart: 9.6,
@@ -95,23 +95,24 @@ export const upright: View = {
 };
 /** The same for a tall phone, where one planet floats higher. */
 export const tall: View = { ...upright, h: 49, apart: 11.4 };
-/** The inside screen of a folding phone: the workshop on the left and the library on the right. */
-export const opened: View = { ...overview, at: middle(), w: 44, h: 30, apart: 0 };
-/** Its front screen: only the library, as large as on the inside, so opening the phone reveals the workshop beside it. */
-export const front: View = {
-	...opened,
-	on: 'library',
-	at: middle(0.4),
-	w: 21,
-	h: 23
+/**
+ * Side by side on a page that is higher than wide, such as an open iPhone Duo held upright. There is room to
+ * lean, and the tree of the workshop reaches further out than anything on the other side.
+ */
+export const slanted: View = {
+	...overview,
+	at: new Vector3(-0.8, 0.2, 0),
+	w: 42,
+	h: 40,
+	apart: 4,
+	wide: 10
 };
-/** The front screen held sideways. */
-export const frontWide: View = { ...front, w: 28, h: 21 };
 /** The view of all planets from straight aside. */
-export const level: View = { ...opened, at: middle(-0.4), h: 32, apart: 1.6 };
+export const level: View = { ...overview, at: middle(-0.4), w: 44, apart: 1.6 };
 /** The view of one planet, by its id. */
 export const viewOf = (id: Port): View => ({
-	...opened,
+	...overview,
+	apart: 0,
 	on: id,
 	at: middle(0.5),
 	w: 2 * (R + 3),
