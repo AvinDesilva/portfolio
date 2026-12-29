@@ -86,8 +86,10 @@ const heights = (() => {
 					else if (far < second) second = far;
 				}
 			const grain = fine(u * 26, v * 26, 0);
-			const dome = smooth((second - first - 0.05) / 0.28);
-			const stone = dome * (0.72 + own * 0.2) + grain * 0.07 + 0.06;
+			const dome = smooth((second - first) / 0.5);
+			// Worn down in places, where sand has covered the stones
+			const worn = smooth(0.55 + coarse(u * 5, v * 5, 3.5) * 0.9);
+			const stone = 0.5 + (dome * (0.8 + own * 0.25) - 0.5) * (0.25 + 0.75 * worn) + grain * 0.1;
 			// Lumps, with cracks between them
 			const lumps = 0.5 + coarse(u * 5, v * 5, 0) * 0.35 + middle(u * 11, v * 11, 0) * 0.25;
 			const crack = smooth(Math.abs(middle(u * 11, v * 11, 7.5)) / 0.12);
@@ -230,7 +232,7 @@ export function reliefOf(planet: Laid) {
 			land = Math.max(land, bank * BANK.high * (1 - smooth((edge - 0.2) / BANK.wide)));
 		// Out of sight below a path
 		if (edge < 0.12) land = -0.14;
-		const worn = 0.01 + stoneAt(p) * 0.035;
+		const worn = 0.01 + stoneAt(p) * 0.025;
 		// Up its bank, and down again behind that
 		const up = smooth((edge + 0.12) / 0.26) * (1 - smooth((edge - 0.16) / 0.22));
 		const path =

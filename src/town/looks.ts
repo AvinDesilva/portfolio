@@ -100,7 +100,7 @@ const BUMPS = `
 		vec3 r1 = cross(py, normal);
 		vec3 r2 = cross(normal, px);
 		float det = dot(px, r1);
-		float high = raised * mix(0.17, 0.12, step(0.5, onPath));
+		float high = raised * mix(0.17, 0.05, step(0.5, onPath));
 		vec2 slope = clamp(vec2(dFdx(high), dFdy(high)), -0.09, 0.09);
 		normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
 	}`;
@@ -255,7 +255,7 @@ export function createLooks() {
 						`#include <color_fragment>
 						float raised;
 						${RELIEF}
-						diffuseColor.rgb *= mix(0.62 + 0.72 * raised, 0.55 + 0.95 * raised, step(0.5, onPath));`
+						diffuseColor.rgb *= mix(0.62 + 0.72 * raised, 0.88 + 0.4 * raised, step(0.5, onPath));`
 					)
 					.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMPS}`);
 			if (look.lamp)

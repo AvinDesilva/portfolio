@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Vector3 } from 'three';
+import { smooth } from './ease';
 import { far, out, R, towards, type Flat } from './globe';
 import { ink, seeded, type Batch } from './kit';
 import {
@@ -157,6 +158,7 @@ export function trodden(planet: Laid) {
 	const at: number[] = [];
 	const colors: number[] = [];
 	const [sand, earth] = [new Color(ink.sand), new Color(ink.earth)];
+	const tint = new Color();
 	for (const { line, wide } of paths(planet)) {
 		const sides = line.map((p, i) => {
 			const [ax, az] = i ? towards(p, line[i - 1]).map((d) => -d) : towards(p, line[i + 1]);
@@ -189,10 +191,11 @@ export function trodden(planet: Laid) {
 					const [a, b, c, d] = [last[j + 1], next[j + 1], next[j], last[j]];
 					const edge = (a.edge + b.edge + c.edge + d.edge) / 4;
 					if (edge > BESIDE) continue;
-					const { r, g, b: blue } = edge > -0.05 ? earth : sand;
 					for (const q of [a, b, c, a, c, d]) {
 						at.push(q.way.x, q.way.y, q.way.z);
-						colors.push(r, g, blue);
+						// The sand runs out into the earth of the bank
+						tint.lerpColors(sand, earth, smooth((q.edge + 0.25) / 0.45) * 0.7);
+						colors.push(tint.r, tint.g, tint.b);
 					}
 				}
 				last = next;
