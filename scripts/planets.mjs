@@ -42,7 +42,7 @@ const STYLES = {
 		low: [3.2, 0.4],
 		up: [
 			[10, 1],
-			[4, 0],
+			[3, -1],
 			[7, -1]
 		],
 		down: [
@@ -59,13 +59,12 @@ async function prune(layouts) {
 	const { Batch } = await vite.ssrLoadModule('/src/town/kit.ts');
 	const { Troop } = await vite.ssrLoadModule('/src/town/crowd.ts');
 	const { towards } = await vite.ssrLoadModule('/src/town/globe.ts');
-	const { landAt } = await vite.ssrLoadModule('/src/town/relief.ts');
-	const { plans } = await vite.ssrLoadModule('/src/town/islands/plan.ts');
+	const { hillsOf } = await vite.ssrLoadModule('/src/town/islands/plan.ts');
 	for (const { id, at, land, furnish, trail } of islands) {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 		land(parts);
 		furnish(parts, new Troop(at));
-		const hills = (x, z) => landAt(plans[id], { x, z });
+		const hills = hillsOf(id);
 		const solid = [...solids(parts.room, hills), ...solids(parts.land, hills)];
 		const fine = ([door, to]) => {
 			const [[x, z], end] = [trail.points[door], trail.points[to]];

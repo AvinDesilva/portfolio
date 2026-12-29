@@ -25,6 +25,10 @@ export const plans = {
 	library: lay(features.library, layouts.library, { seed: 8, craters: 22 })
 } satisfies Record<string, Laid>;
 
+/** How high the hills are at a place, seen from the middle of a planet's flat map. */
+export const hillsOf = (id: keyof typeof plans) => (x: number, z: number) =>
+	landAt(plans[id], { x, z });
+
 /** Up and down the hills, and level on the decks. */
 const over = (planet: Laid) => {
 	const deck = floors(Object.values(planet.sites));

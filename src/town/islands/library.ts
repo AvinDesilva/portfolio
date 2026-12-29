@@ -9,7 +9,7 @@ import { crystals, deck, flag, launchpad, plot, pond, saucer, telescope } from '
 import { landing as port } from '../bend';
 import { Life, type Place } from '../life';
 import { places } from '../globe';
-import { build, FLOOR, trailOf } from '../sites';
+import { build, FLOOR, returns, trailOf } from '../sites';
 import { floorOf, plans } from './plan';
 import { Monkey, SIZE } from '../monkey';
 import { passing } from '../pelican';
@@ -1062,6 +1062,7 @@ export const library: Island = {
 	furnish({ room, glow }, crew) {
 		const life = new Life(crew, at, trail, 12);
 		life.land = floorOf('library');
+		life.keepOff(returns(planet.layout));
 		const acts = [furnish(room, glow, crew, life), outdoors(crew, life)];
 		return (t, lit) => acts.forEach((act) => act(t, lit));
 	}

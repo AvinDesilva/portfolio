@@ -49,8 +49,6 @@ const STUCK = 15;
 const ROAM = 75;
 /** Longest that someone stands beside the rocket before it can get in. */
 const WAITS = 2.5;
-/** The side of the way around the top on which those who always travel come back to the rocket. */
-const TAKEN = new Set([11, 12, 13, 0, 1, 2, 3].map((i) => `:top${i}`));
 /** How likely it is that someone goes there next, and how much more for each one who is here too many, and with something to take along. */
 const ROAMS = { usual: 0.3, each: 0.15, item: 0.3, lent: 0.7 };
 /** Seconds after which a visitor stops waiting for a spot. */
@@ -1171,6 +1169,12 @@ export class Life {
 		}
 	}
 
+	/** The part of the way around the top on which those who always travel come back to the rocket. */
+	private taken = new Set<string>();
+	keepOff(points: string[]) {
+		this.taken = new Set(points.map((name) => `:${name}`));
+	}
+
 	/** How high the ground is at a place. */
 	floor(x: number, z: number) {
 		return this.land(x, z);
@@ -1751,7 +1755,11 @@ export class Life {
 	private route(from: string, to: string, blocked: (a: string, b: string) => boolean) {
 		const quiet =
 			[from, to].includes(`:${GATE}`) &&
-			this.trails.route(from, to, (a, b) => (TAKEN.has(a) && TAKEN.has(b)) || blocked(a, b));
+			this.trails.route(
+				from,
+				to,
+				(a, b) => (this.taken.has(a) && this.taken.has(b)) || blocked(a, b)
+			);
 		return quiet || this.trails.route(from, to, blocked);
 	}
 

@@ -20,7 +20,7 @@ import { wild } from '../land';
 import { Item } from '../items';
 import { Life } from '../life';
 import { places } from '../globe';
-import { build, FLOOR, trailOf } from '../sites';
+import { build, FLOOR, returns, trailOf } from '../sites';
 import { floorOf, plans } from './plan';
 import { KNEES_OUT, Monkey } from '../monkey';
 import type { Troop } from '../crowd';
@@ -1065,6 +1065,7 @@ export const workshop: Island = {
 	furnish({ room, glow }, crew) {
 		const life = new Life(crew, at, trail, 5);
 		life.land = floorOf('workshop');
+		life.keepOff(returns(planet.layout));
 		const acts = [furnish(room, glow, crew, life), outdoors(crew, life)];
 		return (t, lit) => acts.forEach((act) => act(t, lit));
 	}

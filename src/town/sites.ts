@@ -49,7 +49,8 @@ export interface Layout {
 	low: number[];
 	/**
 	 * The ways from the middle to the top and to the bottom: at which point they begin, and how many further they end.
-	 * Whoever comes with the rocket goes down the first one to the top and up the second.
+	 * Whoever comes with the rocket goes down the first one to the top and up the second. The second has to get there at
+	 * point 2 at the latest, because those who live here get in at point 3 and need the way beyond it.
 	 */
 	up: [from: number, by: number][];
 	down: [from: number, by: number][];
@@ -219,14 +220,27 @@ export function trailOf({ layout, sites }: Laid): Trail {
 	return { points, ways };
 }
 
+/**
+ * The points around the top where those who always travel come back to the rocket: from one after the point where
+ * their way gets there, round to the rocket's door.
+ */
+export function returns({ up }: Layout): string[] {
+	const [from, by] = up[1];
+	const names: string[] = [];
+	for (let i = middle(from) + by + 1; i >= -3; i--) names.push(`top${(i + TURNS) % TURNS}`);
+	return names;
+}
+
 /** A line in short steps. */
 const line = (n: number, at: (k: number) => [number, number, ...number[]]) =>
 	Array.from({ length: n + 1 }, (_, i): Flat => {
 		const [x, z] = at(i / n);
 		return { x, z };
 	});
-const between = ([ax, az]: [number, number], [bx, bz]: [number, number]) =>
-	line(6, (k) => [ax + (bx - ax) * k, az + (bz - az) * k]);
+const between = ([x, z]: [number, number], [toX, toZ]: [number, number]) => {
+	const [dx, dz] = towards({ x, z }, { x: toX, z: toZ });
+	return line(6, (k) => [x + dx * k, z + dz * k]);
+};
 
 /** Every way on a planet where someone walks, in short steps, and how much room it needs. */
 export function* paths(planet: Laid): Generator<{ line: Flat[]; wide: number }> {

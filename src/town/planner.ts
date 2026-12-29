@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { CAP, chart, far, NORTH, out, R, SOUTH, type Flat } from './globe';
+import { CAP, chart, far, NORTH, out, R, SOUTH, towards, type Flat } from './globe';
 import { seeded } from './rand';
 import {
 	aroundPole,
@@ -193,7 +193,7 @@ function offSide(layout: Layout, p: Flat) {
 }
 /** Whether the straight way between two places crosses no other site, and leaves its own through the front. */
 function open(from: Flat, to: Flat, own: Site, sites: Record<string, Site>) {
-	const [dx, dz] = [to.x - from.x, to.z - from.z];
+	const [dx, dz] = towards(from, to);
 	const long = Math.hypot(dx, dz);
 	const front = (own.turn ?? 0) - (own.base ?? 0);
 	if ((dx * Math.sin(front) + dz * Math.cos(front)) / long < STEEP) return false;

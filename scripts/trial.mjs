@@ -187,8 +187,7 @@ try {
 	const { travellers } = await load('walkers');
 	const { far: apart, chart, round, towards } = await load('globe');
 	const { Trails } = await load('spots');
-	const { landAt } = await load('relief');
-	const { plans } = await load('islands/plan');
+	const { hillsOf } = await load('islands/plan');
 	const { Room } = await load('room');
 	const THREE = await vite.ssrLoadModule('three');
 	const { Color, Vector3 } = THREE;
@@ -215,7 +214,7 @@ try {
 			(t, [r, g, b]) =>
 				Math.abs(r - river.r) + Math.abs(g - river.g) + Math.abs(b - river.b) < 0.001
 		);
-		const hills = (x, z) => landAt(plans[island.id], { x, z });
+		const hills = hillsOf(island.id);
 		const solid = [...solids(parts.room, hills), ...solids(parts.land, hills)];
 		const { points, ways } = island.trail;
 		let tightest = Infinity;
@@ -394,7 +393,7 @@ try {
 		island.land(parts);
 		const live = island.furnish(parts, crew);
 		grow(crew);
-		crew.life.room = new Room(parts.room, parts.land);
+		crew.life.room = new Room(hillsOf(island.id), parts.room, parts.land);
 		crew.life.meet(walk.foresee);
 		for (const spot of crew.spots) {
 			const p = placeOf(spot);
