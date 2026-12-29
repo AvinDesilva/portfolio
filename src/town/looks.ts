@@ -1,6 +1,7 @@
-import { Color, MeshBasicMaterial, MeshLambertMaterial, type Material } from 'three';
-import { BALL, BEND, CRUNCH, PROJECT, PROJECT_LIT, SHADED, withHearts } from './bend';
+import { Color, MeshBasicMaterial, MeshLambertMaterial, ShaderChunk, type Material } from 'three';
+import { BALL, BEND, PROJECT, PROJECT_LIT, SHADED, withHearts } from './bend';
 import { FACE, R, SEAM } from './globe';
+import { keeps } from './glow';
 import { heightMap, TILE } from './relief';
 import { STEP } from './sites';
 import { LONGEST } from './water';
@@ -28,6 +29,10 @@ interface Look {
 	ball?: boolean;
 	/** Doesn't take light, so it has no directions. */
 	bright?: boolean;
+	/** Lit from the front by lamps of its own, instead of the star. */
+	board?: boolean;
+	/** Gives light, so there is a glow around it, and how strong that is. */
+	shines?: number;
 }
 
 /** How far the light of a lamp reaches. */
@@ -89,20 +94,15 @@ const RELIEF = `
 		vec2 dy = dFdy(at);
 		float big = max(length(dx), length(dy));
 		vec2 fine = big > 1.0 ? vec2(0.0) : vec2(1.0);
+		// From afar the facets show the hills by themselves, and cracks would only blur them
+		close = 1.0 - smoothstep(0.012, 0.03, big);
 		raised = textureGrad(relief, at / ${TILE.toFixed(5)}, dx * fine / ${TILE.toFixed(5)}, dy * fine / ${TILE.toFixed(5)}).r;
 	}`;
-/** Tilts the light on the ground as its height map says, the way three.js does it for a bump map. */
-const BUMPS = `
-	{
-		vec3 px = dFdx(-vViewPosition);
-		vec3 py = dFdy(-vViewPosition);
-		vec3 r1 = cross(py, normal);
-		vec3 r2 = cross(normal, px);
-		float det = dot(px, r1);
-		float high = raised * 0.17;
-		vec2 slope = clamp(vec2(dFdx(high), dFdy(high)), -0.09, 0.09);
-		normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
-	}`;
+/** The light of the star, which comes to everything from the same side. */
+const STARLIT = ShaderChunk.lights_fragment_begin.replace(
+	'getDirectionalLightInfo( directionalLight, directLight );',
+	'getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.direction = normalize( starWay );'
+);
 /** The way out of a bubble of glass, bent like everything else. */
 const GLASS = `
 	{
@@ -180,7 +180,7 @@ export function createLooks() {
 					uniform float grown;
 					uniform float time;
 					uniform float wind;
-					${look.bright ? '' : 'uniform vec3 homes[2];'}
+					${look.bright ? '' : 'uniform vec3 homes[2];\nuniform vec3 sunway;\nuniform mat3 turned;\nvarying vec3 starWay;'}
 					${look.ball ? BALL : BEND}
 					${look.helmet ? 'varying vec3 out3;' : ''}
 					${shared}`
@@ -190,6 +190,7 @@ export function createLooks() {
 				.replace(
 					'#include <project_vertex>',
 					`${look.bright ? PROJECT : PROJECT_LIT}
+					${look.board ? 'starWay = normalize(vec3(-0.3, 0.6, 0.8));' : ''}
 					${look.hue ? 'flatX = flatOne.x;' : ''}
 					${look.helmet ? GLASS : ''}
 					${look.thin ? 'high = flatOne.y;\nfacing = normalize(mat3(viewMatrix) * (bend(flatOne + vec3(0.0, 0.5, 0.0)) - roundOne)).z;' : ''}
@@ -203,6 +204,7 @@ export function createLooks() {
 				uniform float time;
 				uniform vec3 lampLight;
 				uniform vec3 bulb;
+				${look.bright ? '' : 'varying vec3 starWay;'}
 				${shared}`
 			);
 			// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
@@ -244,7 +246,7 @@ export function createLooks() {
 						diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.92, 0.97), max(foam, swell));
 					}`
 				);
-			// The height map: dark in the cracks, light on top, and lit from the side the sun is on
+			// The height map in a few flat shades, dark in the cracks and light on top, as an old console would have it
 			if (look.ball)
 				fragment = fragment
 					.replace('#include <common>', '#include <common>\nuniform sampler2D relief;')
@@ -252,10 +254,10 @@ export function createLooks() {
 						'#include <color_fragment>',
 						`#include <color_fragment>
 						float raised;
+						float close;
 						${RELIEF}
-						diffuseColor.rgb *= 0.62 + 0.72 * raised;`
-					)
-					.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMPS}`);
+						diffuseColor.rgb *= mix(1.0, 0.52 + 0.24 * floor(raised * 4.0), close);`
+					);
 			if (look.lamp)
 				fragment = fragment.replace('#include <common>', `#include <common>\n${LAMPS}`).replace(
 					'#include <lights_fragment_begin>',
@@ -308,7 +310,13 @@ export function createLooks() {
 					`#include <opaque_fragment>
 					if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;`
 				);
-			fragment = fragment.replace('#include <dithering_fragment>', CRUNCH);
+			fragment = fragment.replace('#include <lights_fragment_begin>', STARLIT);
+			// The picture remembers what shines, for `glow.ts`
+			if (!look.fall)
+				fragment = fragment.replace(
+					'#include <dithering_fragment>',
+					`gl_FragColor.a = ${(look.shines ?? 0).toFixed(2)};`
+				);
 			shader.fragmentShader = fragment;
 		};
 		return material;
@@ -321,18 +329,19 @@ export function createLooks() {
 	const plain = (look: Look, color = '#fff') =>
 		dress(new MeshBasicMaterial({ color }), { ...look, bright: true });
 
-	const water = bright({ hue: true, fall: true });
+	const water = keeps(bright({ hue: true, fall: true }));
 	water.transparent = true;
 	return {
 		uniforms,
 		land: lit({ thin: true, lamp: true, hue: true, grow: true, sway: true }),
 		room: lit({ lamp: true, grow: true, sway: true }),
-		glow: bright({ grow: true, bulb: true }),
+		glow: bright({ grow: true, bulb: true, shines: 2.2 }),
 		water,
 		/** The ground of the planets. */
 		ball: lit({ ball: true, lamp: true }),
 		/** Whatever is up in space. */
 		space: lit({}),
+		board: lit({ board: true }),
 		/** For animals, whose colours come with each shape. */
 		fur: dress(new MeshLambertMaterial(), { lamp: true }),
 		/** For parts of animals that bend, and have a colour for each point. */
@@ -341,6 +350,6 @@ export function createLooks() {
 		/** Every other pixel, so the ground shows through. */
 		shade: plain({ dots: true }, '#000'),
 		/** For fireflies and other small things that shine. */
-		spark: plain({ bulb: true })
+		spark: plain({ bulb: true, shines: 2.2 })
 	};
 }

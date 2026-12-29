@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Vector3 } from 'three';
-import { far, type Flat } from './globe';
-import { ink, seeded, type Batch } from './kit';
+import { far, lap, type Flat } from './globe';
+import { ink, LIT, seeded, type Batch } from './kit';
 import {
 	bamboo,
 	banana,
@@ -15,7 +15,7 @@ import {
 	treeFern
 } from './plants';
 import { landAt } from './relief';
-import { anywhere, clear, offPath, type Laid } from './sites';
+import { anywhere, clear, offPath, STEP, TURNS, type Laid } from './sites';
 
 type Tree = 'palm' | 'round' | 'banana' | 'treeFern' | 'flame' | 'bamboo' | 'tiers';
 /** How the trees of a planet stand together. */
@@ -98,6 +98,19 @@ export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: W
 		placed.push(p);
 		n++;
 	}
+	// A paper lantern floats just above every place that `looks.ts` lets the light of a lamp come from
+	const lamps: [x: number, y: number, z: number][] = [
+		[0, 3, -100],
+		[0, 3, 100]
+	];
+	for (let i = 0; i < TURNS; i++) lamps.push([lap(i * STEP), 2.6, i % 2 ? 2.9 : -2.9]);
+	// Except where rockets and the pelican come down, which have lights of their own
+	const down = [planet.sites.pad, planet.sites.pier].filter(Boolean);
+	for (const [x, y, z] of lamps) {
+		if (!clear(down, { x, z }, 0.4)) continue;
+		glow.ball(0.17, LIT, x, y + 0.5, z, 1);
+		for (const s of [-1, 1]) b.cyl(0.08, 0.08, 0.05, ink.woodDark, x, y + s * 0.17 + 0.475, z, 6);
+	}
 	// Grass everywhere
 	for (let i = 0; i < 640; i++) {
 		const p = anywhere(rand);
@@ -150,10 +163,10 @@ export function globe(
 			Math.sin(mid.x * 5 + seed) +
 			Math.sin(mid.y * 6 + mid.z * 4) +
 			Math.sin(mid.z * 7 - mid.x * 3);
-		// Darker down in the hollows, and lighter up on the hills
-		const lift = Math.min(1.22, Math.max(0.72, 0.98 + (land / r) * 5));
+		// Darker down in the hollows and lighter up on the hills, in flat steps, so that each facet shows
+		const lift = Math.min(1.35, Math.max(0.65, 0.86 + Math.round((land / r) * 55) * 0.15));
 		c.set(dip > 0.012 ? tints[0] : n > 0.9 ? tints[2] : tints[1]).multiplyScalar(
-			(dip > 0.012 ? 1 : lift) * (0.94 + rand() * 0.12)
+			(dip > 0.012 ? 1 : lift) * (0.86 + rand() * 0.28)
 		);
 		for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
 	}

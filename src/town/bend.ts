@@ -1,5 +1,5 @@
 import { MeshDepthMaterial, RGBADepthPacking, Vector3 } from 'three';
-import { FACE, hearts, homes, out, R } from './globe';
+import { FACE, hearts, homes, out, R, sunway, turned } from './globe';
 import { plans } from './islands/plan';
 import { put } from './sites';
 
@@ -77,16 +77,25 @@ export const PROJECT_LIT = `${PROJECT}
 		#ifndef FLAT_SHADED
 			vNormal = transformedNormal;
 		#endif
+		starWay = normalize(mat3(viewMatrix) * sunway);
 	}`;
-/** Where the shadows of something are: as if the planets had never gone round, so they are drawn only once. */
+/** Where the shadows of something are: with its planet turned until the star is where the light of the shadows stands. */
 export const SHADED = `
 	vec4 worldPosition = vec4(roundOne, 1.0);
 	if (flatOne.z > 500.0) worldPosition.y += 1000.0;
-	else worldPosition.xyz += flatOne.x < 0.0 ? homes[0] - hearts[0] : homes[1] - hearts[1];`;
+	else {
+		// A little out of the ground, or it would cast shadows on itself
+		vec3 off = 0.04 * normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz);
+		worldPosition.xyz = flatOne.x < 0.0
+			? homes[0] + turned * (roundOne + off - hearts[0])
+			: homes[1] + turned * (roundOne + off - hearts[1]);
+	}`;
 export const withHearts = (u: Record<string, unknown>) =>
 	Object.assign(u, {
 		hearts: { value: [hearts.workshop, hearts.library] },
-		homes: { value: [homes.workshop, homes.library] }
+		homes: { value: [homes.workshop, homes.library] },
+		turned: { value: turned },
+		sunway: { value: sunway }
 	});
 
 /** Draws the shadows of what is bent, or of the balls. */
@@ -95,9 +104,19 @@ const shadow = (bent: string) => {
 	material.customProgramCacheKey = () => bent;
 	material.onBeforeCompile = (s) => {
 		s.uniforms.hearts = { value: [homes.workshop, homes.library] };
+		s.uniforms.turned = { value: turned };
 		s.vertexShader = s.vertexShader
-			.replace('#include <common>', `#include <common>\n${bent}`)
-			.replace('#include <project_vertex>', PROJECT);
+			.replace('#include <common>', `#include <common>\n${bent}\nuniform mat3 turned;`)
+			.replace(
+				'#include <project_vertex>',
+				PROJECT.replace(
+					'vec4 mvPosition',
+					`roundOne = flatOne.x < 0.0
+						? hearts[0] + turned * (roundOne - hearts[0])
+						: hearts[1] + turned * (roundOne - hearts[1]);
+					vec4 mvPosition`
+				)
+			);
 	};
 	return material;
 };

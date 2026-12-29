@@ -20,15 +20,29 @@ import {
 import { createControls, type Gesture } from './controls';
 import { Crowd, Troop } from './crowd';
 import type { Moment, Port } from './ferry';
-import { along, hearts, homes, places, pose, R, round, SOUTH } from './globe';
 import {
-	front,
-	frontWide,
+	facing,
+	hearts,
+	homes,
+	LEVEL,
+	LEVELLED,
+	places,
+	pose,
+	R,
+	round,
+	seat,
+	shade,
+	SOUTH,
+	SUN,
+	type Orbit
+} from './globe';
+import { createGlow } from './glow';
+import {
 	islands,
 	level,
 	neighbours,
-	opened,
 	overview,
+	slanted,
 	tall,
 	upright,
 	viewOf,
@@ -95,15 +109,11 @@ export interface Options {
 const tallness = (width: number, height: number) => clamp((height / width - 1.5) / 0.4, 0, 1);
 
 /**
- * Which screen of a folding phone the page is on, if any. Half of the inside screen counts as the front one, which is
- * as large. Both are nearly square, unlike those of other phones, and smaller than a tablet.
+ * From this width on the planets are side by side: that of an iPhone Duo that is open and held upright. On narrower pages
+ * one is above the other, unless there is no height for that.
  */
-const foldOf = (width: number, height: number) => {
-	const long = Math.max(screen.width, screen.height);
-	const short = Math.min(screen.width, screen.height);
-	if (long > 1000 || long > 1.6 * short || !matchMedia('(pointer: coarse)').matches) return null;
-	return Math.max(width, height) < 660 ? 'front' : 'inside';
-};
+const DUO = 626;
+const besideOn = (width: number, height: number) => width >= DUO || width > height;
 
 /** The page is drawn in large pixels, as old consoles did: this many of the page's own for each. Fewer on phones. */
 const PIXEL = { wide: 1.35, narrow: 1.1 };
@@ -123,6 +133,10 @@ const UNDER = 0.95;
 const REACH = 24;
 /** How fast the planets spin by themselves, as an angle for each second: once around in two minutes, eastwards. */
 const SPIN = -(Math.PI * 2) / 120;
+/** Seconds for one year. The view goes along with the planets, so the stars pass by behind them. */
+const YEAR = 180;
+/** How far the light may turn before the shadows are drawn again, as an angle, and how many milliseconds that waits. */
+const SHADE = { step: 0.012, wait: 90 };
 /** Seconds until everything stands in its place after the page opens. */
 const RISEN = 4;
 /** From 0 to 1, going a little too far before it settles. */
@@ -134,13 +148,12 @@ const settle = (t: number, over = 1.1) => {
 /** Lets the page draw and answer before the next piece of work. */
 const breathe = () => new Promise<void>((done) => setTimeout(done));
 
-/** Shines on the planets from the front left. */
+/** The light of the star. The planets are turned towards it while their shadows are drawn, so it stands still itself. */
 function sunlight() {
 	const sun = new DirectionalLight();
-	sun.position.set(-11, 24, 14);
+	sun.position.copy(SUN).multiplyScalar(30);
 	sun.castShadow = true;
-	sun.shadow.normalBias = 0.04;
-	// Nothing that casts a shadow moves, so shadows are drawn once and kept.
+	// Drawn only when the planets have turned far enough to show it.
 	sun.shadow.autoUpdate = false;
 	const eye = new Object3D();
 	eye.position.copy(sun.position);
@@ -201,6 +214,7 @@ export async function createTown(o: Options) {
 	renderer.autoClear = false;
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = PCFShadowMap;
+	const glow = createGlow(renderer);
 
 	const scene = new Scene();
 	const tint = new Color(moods[0].sky);
@@ -280,7 +294,7 @@ export async function createTown(o: Options) {
 	const sky = crowd.add(new Troop());
 	const steerSaucer = pilot(sky);
 	sky.act = (t) => {
-		sky.node.rotation.y = eye.turn - eye.from;
+		sky.node.rotation.y = eye.turn - LEVELLED;
 		steerSaucer(t, saucer * settle((rise - 1.6) / 2, 0));
 	};
 	roamers.act = (t) => {
@@ -319,8 +333,8 @@ export async function createTown(o: Options) {
 
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 200);
 	/**
-	 * What the camera does. x, y and z are the point in the middle before the view is turned, and dx, dy and dz the way
-	 * from there to a bench, which turns with the view. px and py move the picture over the screen, and `span` is how
+	 * What the camera does. x, y and z are the point in the middle, measured as `seat` does, and dx, dy and dz
+	 * the way from there to a bench, which turns with the view. px and py move the picture over the screen, and `span` is how
 	 * much of the world one pixel shows.
 	 */
 	const eye = {
@@ -336,8 +350,8 @@ export async function createTown(o: Options) {
 		cx: 0,
 		cy: 0,
 		turn: 0,
-		from: 0,
 		apart: 0,
+		wide: 0,
 		tilt: TILT
 	};
 	/** The planet being visited, if any. */
@@ -346,9 +360,9 @@ export async function createTown(o: Options) {
 	let anchor: Port | null = null;
 	/** Whether everything is seen from straight aside, without any tilt. */
 	let flat = false;
-	/** The screen of a folding phone. On the front one only one planet is shown at first. */
-	let fold: ReturnType<typeof foldOf> = null;
-	/** Until when the view glides on after the phone was opened or folded. */
+	/** Whether the planets are side by side, instead of one above the other. */
+	let beside = true;
+	/** Until when the view glides on after that has changed, such as when a phone is unfolded. */
 	let unfolding = 0;
 	/** The project being looked at up close, if any. */
 	let item: string | null = null;
@@ -357,6 +371,10 @@ export async function createTown(o: Options) {
 	/** How far the planets have spun by themselves since they were last shown from the front, and in all. */
 	let drift = 0;
 	let spun = 0;
+	/** Where the planets are, and when their shadows were last drawn. */
+	const orbit: Orbit = { wide: 0, apart: 0, year: 0.1 };
+	let shaded = 0;
+	const seated = (id: Port, to: Vector3) => seat(id, orbit, clamp(eye.tilt, -1, 1), to);
 	/** How fast they do, from 0 to 1. They stop while someone turns them or looks at a project. */
 	let pace = 1;
 	/** Seconds that the moon has gone on since the rocket landed there, and how big it is. It makes way for a close look. */
@@ -384,21 +402,17 @@ export async function createTown(o: Options) {
 	const goal = () => {
 		const i = margins;
 		const w = width - i.left - i.right;
-		const wide = width > height;
-		// The front screen held sideways is so low that the planet goes between the heading and the dice.
-		const top = fold === 'front' && wide && !place ? 8 : i.top;
-		const h = height - top - i.bottom;
-		const both = flat ? level : fold === 'inside' ? opened : overview;
-		const all = fold === 'front' ? (wide ? frontWide : front) : w < h ? stacked : both;
+		const h = height - i.top - i.bottom;
+		const all = !beside ? stacked : w < h ? slanted : flat ? level : overview;
 		const close = item ? closeUps[item] : null;
 		const view = place ? viewOf(place.id) : all;
 		const { w: v } = scratch;
 		// Everything is measured from the planet that the view turns around.
-		const on = place?.id ?? anchor;
-		v.copy(on && !place ? homes[on] : view.at);
-		const { apart } = view;
-		if (on) v.y += ((on === 'workshop' ? 1 : -1) * apart) / 2;
-		const [x, y, z] = v;
+		const on = view.on ?? anchor;
+		if (on) seated(on, v);
+		else v.set(0, 0, 0);
+		if (on === view.on) v.add(view.at);
+		const { x, y, z } = v;
 		if (close) round(close.at, close.at.y, v).sub(hearts[close.on]).y -= 0.5;
 		else v.set(0, 0, 0);
 		const size = close ? { w: 6.4, h: 5.4 } : view;
@@ -413,10 +427,10 @@ export async function createTown(o: Options) {
 			py: hand.y,
 			span: Math.max(size.w / w, size.h / h) / hand.zoom,
 			cx: i.left + w / 2,
-			cy: top + h / 2,
+			cy: i.top + h / 2,
 			turn: (close?.turn ?? view.turn + drift) + hand.turn,
-			from: view.from,
-			apart,
+			apart: view.apart,
+			wide: view.wide,
 			// A bench is seen from the front, and the flat view makes no difference to that
 			tilt: close ? close.tilt + hand.tilt + (flat ? TILT : 0) : tiltBy(hand.tilt)
 		};
@@ -444,7 +458,8 @@ export async function createTown(o: Options) {
 		hand.y = clamp(hand.y + dy * to.span, -REACH, REACH);
 		if (place) return;
 		const { right, up } = sides(to.turn, to.tilt);
-		const before = along(new Vector3(to.x, to.y, to.z));
+		const before = facing(to.turn, new Vector3(to.x, to.y, to.z));
+		before.y += LEVEL;
 		const seen = (id: Port) => {
 			const way = hearts[id].clone().sub(before);
 			return { id, x: way.dot(right), y: way.dot(up) };
@@ -457,7 +472,8 @@ export async function createTown(o: Options) {
 		anchor = near.id;
 		// The picture stays as it is, only counted from there
 		const { x, y, z } = goal();
-		const after = along(new Vector3(x, y, z)).sub(before);
+		const after = facing(to.turn, new Vector3(x, y, z)).sub(before);
+		after.y += LEVEL;
 		const [mx, my] = [after.dot(right), after.dot(up)];
 		hand.x -= mx;
 		hand.y -= my;
@@ -467,10 +483,11 @@ export async function createTown(o: Options) {
 	const aim = () => {
 		const { out, right, up } = sides(eye.turn, eye.tilt);
 		const { v: middle, m } = scratch;
-		pose(eye.turn - eye.from, eye.apart, (settle((rise - 0.1) / 1.9) - 1) * 30);
-		along(middle.set(eye.x, eye.y, eye.z));
+		for (const key of ['apart', 'wide'] as const) orbit[key] = eye[key];
+		pose(eye.turn, clamp(eye.tilt, -1, 1), orbit, (settle((rise - 0.1) / 1.9) - 1) * 30);
+		facing(eye.turn, middle.set(eye.x, eye.y, eye.z));
 		middle.x += eye.dx;
-		middle.y += eye.dy;
+		middle.y += eye.dy + LEVEL;
 		middle.z += eye.dz;
 		middle.addScaledVector(right, eye.px).addScaledVector(up, eye.py);
 		camera.position.copy(middle).addScaledVector(out, 70);
@@ -535,6 +552,7 @@ export async function createTown(o: Options) {
 		drift += by;
 		spun += by;
 		eye.turn += by;
+		orbit.year += (step * smooth(pace)) / YEAR;
 		// It waits for the rocket while the planets are out of sight
 		if (fly < 0.02) month.t = 0;
 		else if (fly >= 1) month.t += step;
@@ -554,16 +572,20 @@ export async function createTown(o: Options) {
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
 		satellite.move(month.t, month.size);
+		const now = performance.now();
+		if ((snap || now - shaded > SHADE.wait) && shade(snap ? 0 : SHADE.step)) {
+			shaded = now;
+			sun.shadow.needsUpdate = true;
+		}
 		for (const target of targets) target.position.copy(hearts[target.name as Port]);
 		for (const one of signs) one.turn(camera, saucer);
 		air.uniforms.time.value = clock;
 		crowd.update(clock, clamp(rise - 3, 0, 1), camera);
 		time.value = clock;
-		// The stars stay where they are while the planets spin by themselves
-		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2);
+		// The stars stay where they are while the planets spin by themselves, but pass by as they travel
+		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2) + orbit.year;
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
-		renderer.setViewport(0, 0, width, height);
-		renderer.setScissorTest(false);
+		glow.frame();
 		renderer.clear();
 		renderer.render(scene, camera);
 		const deep = rocket.place(fly, width, height, clock, camera, eye.span, month);
@@ -577,12 +599,11 @@ export async function createTown(o: Options) {
 			if (rise < RISEN) beats += step * 0.8;
 			rider.animate(clock + beats, step);
 			const { x, y, size } = climb();
-			renderer.setViewport(x, height - y - size, size, size);
-			renderer.setScissor(x, height - y - size, size, size);
-			renderer.setScissorTest(true);
+			glow.frame({ x, y: height - y - size, size });
 			renderer.clearDepth();
 			renderer.render(rider.scene, rider.camera);
 		}
+		glow.show();
 		for (const { el, at } of labels) {
 			const p = round(at, at.y, scratch.v);
 			// Out of sight on the far side of its planet
@@ -630,13 +651,14 @@ export async function createTown(o: Options) {
 		const before = width;
 		width = o.canvas.clientWidth || 1;
 		height = o.canvas.clientHeight || 1;
-		const was = fold;
-		fold = foldOf(width, height);
-		if (fold !== was && before > 1 && !o.calm) unfolding = performance.now() + 2500;
+		const was = beside;
+		beside = besideOn(width, height);
+		if (beside !== was && before > 1 && !o.calm) unfolding = performance.now() + 2500;
 		// What was moved by hand was seen from another place.
-		if (fold !== was && !place) settleView();
+		if (beside !== was && !place) settleView();
 		renderer.setPixelRatio(1 / (width < 720 ? PIXEL.narrow : PIXEL.wide));
 		renderer.setSize(width, height, false);
+		glow.resize();
 		measure();
 		stack();
 		if (performance.now() < unfolding) {
@@ -698,6 +720,7 @@ export async function createTown(o: Options) {
 	};
 
 	// Lets the graphics card get everything ready while the page still answers.
+	glow.frame();
 	await Promise.all([
 		renderer.compileAsync(scene, camera),
 		renderer.compileAsync(rider.scene, rider.camera)

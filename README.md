@@ -8,6 +8,7 @@ npm install
 npm run dev
 npm run build    # type check, then a static site in build/
 npm run budget   # weigh the planets and animals
+npm run look     # hold on to the colours, materials and numbers of the look
 npm run planets  # find a place for everything on the planets, see below
 npm run trial    # let every monkey try every spot, and play two hours of life
                  # one part alone: npm run trial -- ways, spots, pelican or life
@@ -24,8 +25,9 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/gallery.ts`                                            | Plays each project's clips and opens its pictures large.                                                                                                                                                                                  |
 | `src/town/islands/`                                         | One file for each planet, what has to be on them (`features.ts`), where that stands (`layouts.json`, put together in `plan.ts`), extra things that fill the gaps (`decor.ts`), and the list of all of them with every view in `index.ts`. |
 | `src/town/planner.ts`                                       | Lays out a planet: bends the ways monkeys take and finds a place for everything. Only `npm run planets` uses it, never the page.                                                                                                          |
-| `src/town/globe.ts`                                         | Where the planets are, and how their flat maps are wrapped around them.                                                                                                                                                                   |
+| `src/town/globe.ts`                                         | Where the planets are, from which side their far star shines, and how their flat maps are wrapped around them.                                                                                                                            |
 | `src/town/bend.ts`                                          | The shader that wraps everything drawn, with light, lamps and the dots of the old game console look.                                                                                                                                      |
+| `src/town/glow.ts`                                          | The glow around lamps and screens, the dark corners, and the few colours of the whole picture.                                                                                                                                            |
 | `src/town/relief.ts`                                        | The height maps of the ground: hills, craters and cracks.                                                                                                                                                                                 |
 | `src/town/sites.ts`                                         | Decks and launch pads on a planet, and the unseen ways and trails that every planet has.                                                                                                                                                  |
 | `src/town/ferry.ts`                                         | The timetable of the rocket between the planets: where it is at any time, and who sits in it.                                                                                                                                             |
@@ -88,12 +90,13 @@ that place in `features.ts` instead of the plot.
 ## Hills and cracks
 
 `relief.ts` says how high the ground is, in two steps. Hills, hollows and craters move the corners of the ground when a
-planet is built. Cracks are too small for that, so they are a height map, which is drawn in code once and which the
-shader in `looks.ts` reads to darken them and tilt the light.
+planet is built. Its facets are large (`CUTS`), so that they show the hills from afar. Cracks are too small for that, so
+they are a height map, which is drawn in code once and which the shader in `looks.ts` turns into a few flat shades. They
+only show up close. Light is never bent by a height map, because an old console couldn't do that.
 
 The ground stays even under decks and other sites, because furniture stands at height 0. Monkeys walk up and down the
-hills by `floorOf` in `plan.ts`. Put plants on the ground with `rooted` in `land.ts`, so they stand on a hill and not in
-it. `land` in `plan.ts` picks a planet's hills and craters.
+hills by `floorOf` in `plan.ts`, on the facets themselves. Put plants on the ground with `rooted` in `land.ts`, so
+they stand on a hill and not in it. `land` in `plan.ts` picks a planet's hills and craters.
 
 ## What keeps it fast
 
@@ -106,14 +109,14 @@ download.
   once for all animals. Fireflies, smoke and light on the water are drawn the same way.
 - **What you can't see doesn't move.** A planet's animals stop while it is off screen.
 - **Lamplight is worked out, not added.** Lamps stand at even distances around the middle, so the shader knows them without
-  a list. Never add a light from three.js: every pixel on every planet would pay for it.
+  a list, and `wild` in `land.ts` hangs a lantern over each. Never add a light from three.js: every pixel on every planet would pay for it.
 - **Long faces are cut only as far as the curve needs.** `Batch.fine` does it. A big flat board costs more here than it
   looks.
 - **No new materials.** Take one from `looks.ts`. Each new one is another shader to prepare while the page opens.
 - **Pixels are big.** The picture is drawn small and enlarged (`PIXEL` in `src/town/index.ts`).
 - **Nothing is made anew on each frame.** Work things out once, outside the function that moves an animal.
 
-Shadows are drawn once and kept, also while the planets turn. The loop runs at half speed until something is touched,
+Shadows are drawn again only when the light comes from a slightly different side, and at most eleven times a second. The loop runs at half speed until something is touched,
 stops while the tab is hidden or a picture covers the planets, and draws fewer pixels on a phone that can't keep up.
 Planets are built one at a time, so the page still answers while it opens. Nothing moves by itself when the visitor asks
 for reduced motion.
@@ -126,10 +129,12 @@ for reduced motion.
    ways between them and the doors to those ways. Build what stands there in `workshop.ts` or `library.ts` in the same
    folder. Then run `npm run planets`.
 2. Look at the planet from all sides. Something worth looking at should be in view from each.
-3. Run `npm run budget` and `npm run trial`.
+3. Run `npm run budget`, `npm run look` and `npm run trial`.
 
 Paint lanterns and lampshades `LIT` from `src/town/kit.ts` in the `glow` batch, so they take the lamp colour of each
 colour scheme in `src/town/moods.ts`. Fire and screens keep a colour of their own.
+Everything in that batch glows. A material made outside `looks.ts` goes through `shines` or `keeps` from `glow.ts`, or it
+would glow like a lamp.
 
 ## Adding an animal
 
