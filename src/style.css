@@ -1231,12 +1231,13 @@ section h2 + p {
 	--pixel: 'Pixelify Sans Variable', 'Gabarito Variable', sans-serif;
 }
 .live body {
-	height: 200svh;
+	height: auto;
 	overflow: hidden auto;
 	scrollbar-width: none;
 }
+/* As high as a window gets, so that the hero can always be scrolled out of it */
 .live #planets {
-	height: 100svh;
+	height: 100lvh;
 }
 /* On the plain page the name, the line under it and the picture stand above the lists. */
 #hero {
@@ -1264,7 +1265,7 @@ html:not(.live) .porthole {
 	position: relative;
 	inset: auto;
 	width: 100%;
-	height: 100svh;
+	min-height: 100svh;
 	padding: 6vh 6vw 150px;
 	z-index: 3;
 	overflow: hidden;
@@ -1353,6 +1354,10 @@ html:not(.live) .porthole {
 .live #tour {
 	transition: opacity 0.3s;
 }
+/* Until then the page scrolls, instead of turning or zooming the planets */
+.live:not(.landed) :is(#stage, #stage *) {
+	pointer-events: none;
+}
 .live:not(.landed) :is(header, #home, #steer, #grab, #dice, #tour) {
 	opacity: 0;
 	visibility: hidden;
@@ -1368,6 +1373,12 @@ html:not(.live) .porthole {
 	text-decoration: none;
 }
 @media (max-width: 720px) {
+	.live #home {
+		top: auto;
+		bottom: 18px;
+	}
+}
+@media (max-width: 720px) and (orientation: portrait) {
 	.live #hero {
 		grid-template-columns: 1fr;
 		grid-template-rows: auto auto;
@@ -1375,18 +1386,31 @@ html:not(.live) .porthole {
 		gap: 22px;
 		padding: 28px 24px 170px;
 	}
-	.live #home {
-		top: auto;
-		bottom: 18px;
-	}
 	.porthole {
 		order: -1;
 		justify-self: start;
-		width: min(58vw, 34vh);
+		/* What the words and the rocket leave free on a short screen */
+		width: clamp(80px, 100svh - 445px, min(58vw, 34svh));
 		padding: 9px;
 	}
 	.live #hero h1 {
 		font-size: clamp(2.7rem, 13.5vw, 4rem);
+	}
+}
+/* A low screen, such as a phone held sideways, still shows all of the hero with the rocket */
+@media (max-height: 600px) {
+	#hero .role {
+		margin: 0.5em 0 0.4em;
+		font-size: 1.15rem;
+	}
+	#hero .who p:last-child {
+		font-size: 0.95rem;
+		line-height: 1.4;
+	}
+}
+@media (max-height: 480px) and (orientation: landscape) {
+	.live #hero {
+		padding: 20px 6vw 112px;
 	}
 }
 #launch span {

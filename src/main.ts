@@ -87,6 +87,88 @@ async function open() {
 	steer(town);
 	tour = createTour($('#stage'), () => town.recenter(true));
 
+	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const hero = $('#hero');
+	/** How far down the planets are. Unlike the window, it stays the same while a phone's own bars come and go. */
+	let below = hero.offsetHeight;
+	const landed = () => root.classList.contains('landed');
+	/** Scrolling from the hero down to the planets flies the rocket. */
+	const follow = () => {
+		const k = Math.min(1, Math.max(0, scrollY / below));
+		root.style.setProperty('--fly', String(k));
+		root.classList.toggle('landed', k > 0.97);
+		town.fly(k);
+	};
+	/** Counts the flights, so that a new one ends the one before. */
+	let going = 0;
+	let flying = false;
+	const halt = () => {
+		going++;
+		flying = false;
+	};
+	const jump = (down: boolean) => {
+		halt();
+		scrollTo({ top: down ? below : 0, behavior: 'instant' });
+		follow();
+	};
+	const glide = (down: boolean, long = 2600) => {
+		halt();
+		if (calm) return jump(down);
+		const from = scrollY;
+		const start = performance.now();
+		const id = going;
+		flying = true;
+		const step = (now: number) => {
+			if (id !== going) return;
+			const t = Math.min(1, Math.max(0, now - start) / long);
+			const e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+			scrollTo({ top: from + ((down ? below : 0) - from) * e, behavior: 'instant' });
+			if (t < 1) requestAnimationFrame(step);
+			else flying = false;
+		};
+		requestAnimationFrame(step);
+	};
+
+	// Nobody is left halfway: once the scrolling stops, the rest of the way goes by itself
+	let last = scrollY;
+	let down = true;
+	let touched = false;
+	let pause = 0;
+	const finish = () => {
+		clearTimeout(pause);
+		pause = window.setTimeout(() => {
+			const k = scrollY / below;
+			if (flying || touched || k <= 0 || k >= 1) return;
+			glide(down ? k > 0.12 : k > 0.88, 900);
+		}, 180);
+	};
+	addEventListener(
+		'scroll',
+		() => {
+			if (scrollY !== last) down = scrollY > last;
+			last = scrollY;
+			follow();
+			finish();
+		},
+		{ passive: true }
+	);
+	// Whoever scrolls takes over from a flight
+	addEventListener('wheel', halt, { passive: true });
+	const touch = (e: TouchEvent) => {
+		touched = e.touches.length > 0;
+		if (touched) halt();
+		else finish();
+	};
+	for (const what of ['touchstart', 'touchend', 'touchcancel'] as const)
+		addEventListener(what, touch, { passive: true });
+	addEventListener('resize', () => {
+		const was = below;
+		below = hero.offsetHeight;
+		// At the planets it stays there, however the window has changed
+		if (below !== was && landed()) jump(true);
+		else follow();
+	});
+
 	let first = true;
 	let before: HTMLElement | null = null;
 	function route() {
@@ -104,6 +186,8 @@ async function open() {
 			s.classList.toggle('open', s.id === place);
 			for (const a of s.querySelectorAll('article')) a.classList.toggle('shown', a === item);
 		}
+		// Whatever opens is at the planets
+		if ((place !== 'town' || location.hash === '#gestures') && !landed()) jump(true);
 		town.go(place, item?.id);
 		// An address that shows the hands again
 		if (location.hash === '#gestures') tour?.start();
@@ -126,42 +210,15 @@ async function open() {
 		if (e.key === 'ArrowLeft') town.spin(-0.35);
 		if (e.key === 'ArrowRight') town.spin(0.35);
 	});
-	route();
-	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	// Scrolling from the hero down to the planets flies the rocket
-	const follow = () => {
-		const k = Math.min(1, scrollY / innerHeight);
-		root.style.setProperty('--fly', String(k));
-		root.classList.toggle('landed', k > 0.97);
-		town.fly(k);
-	};
-	addEventListener('scroll', follow, { passive: true });
-	addEventListener('resize', follow);
-	/** Counts the flights, so that a new one ends the one before. */
-	let going = 0;
-	const glide = (to: number) => {
-		const from = scrollY;
-		const start = performance.now();
-		const id = ++going;
-		const long = calm ? 1 : 2600;
-		const step = (now: number) => {
-			if (id !== going) return;
-			const t = Math.min(1, (now - start) / long);
-			const e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-			scrollTo({ top: from + (to - from) * e, behavior: 'instant' });
-			if (t < 1) requestAnimationFrame(step);
-		};
-		requestAnimationFrame(step);
-	};
 	$('#launch').addEventListener('click', (e) => {
 		e.preventDefault();
-		glide(innerHeight);
+		glide(true);
 	});
 	$('#home').addEventListener('click', () => {
 		location.hash = 'town-square';
-		glide(0);
+		glide(false);
 	});
-	if (whereTo().place !== 'town') scrollTo(0, innerHeight);
+	route();
 	follow();
 	// From here on panels may slide. Before this they would slide out of view as the page opens.
 	requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('settled')));
