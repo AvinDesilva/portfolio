@@ -48,6 +48,7 @@ import { smooth } from './ease';
 import { shuttle } from './shuttle';
 import { sign } from './signs';
 import { anywhere, FLOOR, put } from './sites';
+import { hillsOf } from './islands/plan';
 import { backdrop } from './sky';
 import { createRocket, moon, planets } from './space';
 import { travellers } from './walkers';
@@ -236,7 +237,7 @@ export async function createTown(o: Options) {
 		await breathe();
 		const crew = crowd.add(new Troop(island.at, hearts[island.id]));
 		const live = island.furnish(parts, crew);
-		crew.life!.room = new Room(parts.room, parts.land);
+		crew.life!.room = new Room(hillsOf(island.id), parts.room, parts.land);
 		const flicker = fireflies(crew, i);
 		lives.push({ crew, life: crew.life, benches: island.benches });
 		crew.act = (t, lit) => {

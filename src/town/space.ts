@@ -16,7 +16,8 @@ import { smooth } from './ease';
 import { along, hearts, homes, places, R, SPACE } from './globe';
 import { plans } from './islands/plan';
 import { Batch } from './kit';
-import { freeOn, globe } from './land';
+import { globe } from './land';
+import { craters, noise, reliefOf } from './relief';
 
 /** The hero's rocket lands on a small moon that circles the workshop. */
 const MOON = 2.3;
@@ -42,11 +43,10 @@ export function moonAt(t: number, to: Vector3) {
 /** The ground of both planets, in one draw. What stands on them is bent around it. */
 export function planets(material: Material) {
 	const grounds = [
-		globe(R - 0.02, 9, 3, ['#4a2a78', '#7a48b0', '#a565cf'], 26, freeOn(plans.workshop)),
-		globe(R - 0.02, 9, 8, ['#0c5a58', '#15897a', '#37b68c'], 22, freeOn(plans.library))
+		globe(R, 26, 3, ['#4a2a78', '#7a48b0', '#a565cf'], reliefOf(plans.workshop)),
+		globe(R, 26, 8, ['#0c5a58', '#15897a', '#37b68c'], reliefOf(plans.library))
 	];
-	grounds[0].translate(places.workshop.x, 0, 0);
-	grounds[1].translate(places.library.x, 0, 0);
+	grounds.forEach((g, i) => g.translate(i ? places.library.x : places.workshop.x, 0, 0));
 	const mesh = new Mesh(mergeGeometries(grounds), material);
 	mesh.castShadow = mesh.receiveShadow = true;
 	mesh.frustumCulled = false;
@@ -56,7 +56,14 @@ export function planets(material: Material) {
 
 /** The moon. Call `move` once the planets are in their places. */
 export function moon(material: Material) {
-	const mesh = new Mesh(globe(MOON, 4, 5, ['#8d8fa8', '#c3c4d6', '#dcdcea'], 9), material);
+	const dent = craters(5, 9, () => true);
+	const bumps = noise(5);
+	const relief = (way: Vector3) => {
+		const dip = dent(way);
+		const { x, y, z } = way;
+		return { land: bumps(x * 4, y * 4, z * 4) * 0.05 - dip * MOON, dip: Math.max(0, dip) };
+	};
+	const mesh = new Mesh(globe(MOON, 9, 5, ['#8d8fa8', '#c3c4d6', '#dcdcea'], relief), material);
 	mesh.frustumCulled = false;
 	return {
 		mesh,

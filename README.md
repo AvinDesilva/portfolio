@@ -8,53 +8,56 @@ npm install
 npm run dev
 npm run build    # type check, then a static site in build/
 npm run budget   # weigh the planets and animals
+npm run planets  # find a place for everything on the planets, see below
 npm run trial    # let every monkey try every spot, and play two hours of life
                  # one part alone: npm run trial -- ways, spots, pelican or life
 ```
 
 ## Where things are
 
-| Where                                                       | What                                                                                                                                                                       |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.html`                                                | All the words: the hero, each project and the library. It reads as a plain page without 3D.                                                                                |
-| `src/main.ts`                                               | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                                                                                            |
-| `src/steer.ts`                                              | The hand, which makes a drag pull the planets along, and the button that opens the see-through ones, which move, turn, zoom and recenter the planets, and the flat view.   |
-| `src/tour.ts`                                               | On a first visit, the hands that show each gesture and wait for it. `#gestures` shows them again.                                                                          |
-| `src/gallery.ts`                                            | Plays each project's clips and opens its pictures large.                                                                                                                   |
-| `src/town/islands/`                                         | One file for each planet, where things stand on them (`plan.ts`), extra things that fill the gaps (`decor.ts`), and the list of all of them with every view in `index.ts`. |
-| `src/town/globe.ts`                                         | Where the planets are, and how their flat maps are wrapped around them.                                                                                                    |
-| `src/town/bend.ts`                                          | The shader that wraps everything drawn, with light, lamps and the dots of the old game console look.                                                                       |
-| `src/town/sites.ts`                                         | Decks and launch pads on a planet, and the paths and trails that every planet has.                                                                                         |
-| `src/town/ferry.ts`                                         | The timetable of the rocket between the planets: where it is at any time, and who sits in it.                                                                              |
-| `src/town/shuttle.ts`                                       | That rocket itself, with its lid and flames.                                                                                                                               |
-| `src/town/pilot.ts`                                         | The monkey in the saucer that circles both planets.                                                                                                                        |
-| `src/town/space.ts`                                         | The balls the planets are made of, the moon and the hero's rocket.                                                                                                         |
-| `src/town/crowd.ts`                                         | Draws all animals together. `Creature` is what every animal is built on.                                                                                                   |
-| `src/town/banana.ts`                                        | The shape of a banana, for animals (`who.banana`) and for the planets (`b.banana`).                                                                                        |
-| `src/town/clothes.ts`                                       | Shirts, sleeves and dungarees, each following the shape of the chest.                                                                                                      |
-| `src/town/hats.ts`                                          | The baseball cap and the hard hat.                                                                                                                                         |
-| `src/town/props.ts`                                         | Bigger things that animals hold: the toolbox and the watering can.                                                                                                         |
-| `src/town/ease.ts`                                          | Soft starts and stops (`smooth`, `spell`). Use them wherever an animal changes what it does.                                                                               |
-| `src/town/monkey.ts`, `pelican.ts`                          | The animals. `rider.ts` is the macaw in the corner with its own small picture.                                                                                             |
-| `src/town/head.ts`                                          | The pelican's head, bill and eyes, as one skin.                                                                                                                            |
-| `src/town/foot.ts`                                          | The webbed foot of a water bird.                                                                                                                                           |
-| `src/town/wing.ts`                                          | The pelican's wings, as one skin that grows out of its body and bends with each stroke.                                                                                    |
-| `src/town/face.ts`                                          | Models the monkey's face as one smooth skin, and finds the spot on it for eyes and mouth.                                                                                  |
-| `src/town/spots.ts`                                         | Places where any monkey can do a job: the job, its tool, its ladder, how a tail is held there, and the trails to them.                                                     |
-| `src/town/room.ts`                                          | How much room there is around any place, so monkeys go sideways, take their arms in and curl their tails.                                                                  |
-| `src/town/life.ts`                                          | What the monkeys decide by themselves: where to go, also on the other planet, when, and on which way they meet nobody.                                                     |
-| `src/town/ladder.ts`                                        | How monkeys get up a ladder: a hand reaches up and holds on, and then the arms pull.                                                                                       |
-| `src/town/talk.ts`                                          | How two monkeys talk with gestures, or give each other something: who does what, and when.                                                                                 |
-| `src/town/items.ts`                                         | Books and bananas that monkeys take along, hand over, put back or eat.                                                                                                     |
-| `src/town/walkers.ts`                                       | Sends monkeys around their rounds, with stops to look at things. Where they are depends only on the time.                                                                  |
-| `src/town/gait.ts`                                          | Turns the time a monkey has walked into how far it got, and back.                                                                                                          |
-| `src/town/index.ts`                                         | Puts it all together: light, clicks, the rise when the page opens and the drawing loop.                                                                                    |
-| `src/town/controls.ts`                                      | Turning, tilting and zooming by touch, mouse, wheel and pad.                                                                                                               |
-| `src/town/looks.ts`, `moods.ts`                             | The materials that everything shares, and the colours the dice switch between.                                                                                             |
-| `src/town/kit.ts`                                           | `Batch`, which merges many small shapes into one mesh, and the palette.                                                                                                    |
-| `src/town/land.ts`, `plants.ts`, `furniture.ts`, `signs.ts` | Parts to build a planet from.                                                                                                                                              |
-| `src/town/sky.ts`                                           | The colours of space, with its stars.                                                                                                                                      |
-| `src/town/water.ts`                                         | Falling water: the shape of a stream, and the drops and foam around it.                                                                                                    |
+| Where                                                       | What                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.html`                                                | All the words: the hero, each project and the library. It reads as a plain page without 3D.                                                                                                                                               |
+| `src/main.ts`                                               | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                                                                                                                                                           |
+| `src/steer.ts`                                              | The hand, which makes a drag pull the planets along, and the button that opens the see-through ones, which move, turn, zoom and recenter the planets, and the flat view.                                                                  |
+| `src/tour.ts`                                               | On a first visit, the hands that show each gesture and wait for it. `#gestures` shows them again.                                                                                                                                         |
+| `src/gallery.ts`                                            | Plays each project's clips and opens its pictures large.                                                                                                                                                                                  |
+| `src/town/islands/`                                         | One file for each planet, what has to be on them (`features.ts`), where that stands (`layouts.json`, put together in `plan.ts`), extra things that fill the gaps (`decor.ts`), and the list of all of them with every view in `index.ts`. |
+| `src/town/planner.ts`                                       | Lays out a planet: bends the ways monkeys take and finds a place for everything. Only `npm run planets` uses it, never the page.                                                                                                          |
+| `src/town/globe.ts`                                         | Where the planets are, and how their flat maps are wrapped around them.                                                                                                                                                                   |
+| `src/town/bend.ts`                                          | The shader that wraps everything drawn, with light, lamps and the dots of the old game console look.                                                                                                                                      |
+| `src/town/relief.ts`                                        | The height maps of the ground: hills, craters and cracks.                                                                                                                                                                                 |
+| `src/town/sites.ts`                                         | Decks and launch pads on a planet, and the unseen ways and trails that every planet has.                                                                                                                                                  |
+| `src/town/ferry.ts`                                         | The timetable of the rocket between the planets: where it is at any time, and who sits in it.                                                                                                                                             |
+| `src/town/shuttle.ts`                                       | That rocket itself, with its lid and flames.                                                                                                                                                                                              |
+| `src/town/pilot.ts`                                         | The monkey in the saucer that circles both planets.                                                                                                                                                                                       |
+| `src/town/space.ts`                                         | The balls the planets are made of, the moon and the hero's rocket.                                                                                                                                                                        |
+| `src/town/crowd.ts`                                         | Draws all animals together. `Creature` is what every animal is built on.                                                                                                                                                                  |
+| `src/town/banana.ts`                                        | The shape of a banana, for animals (`who.banana`) and for the planets (`b.banana`).                                                                                                                                                       |
+| `src/town/clothes.ts`                                       | Shirts, sleeves and dungarees, each following the shape of the chest.                                                                                                                                                                     |
+| `src/town/hats.ts`                                          | The baseball cap and the hard hat.                                                                                                                                                                                                        |
+| `src/town/props.ts`                                         | Bigger things that animals hold: the toolbox and the watering can.                                                                                                                                                                        |
+| `src/town/ease.ts`                                          | Soft starts and stops (`smooth`, `spell`). Use them wherever an animal changes what it does.                                                                                                                                              |
+| `src/town/monkey.ts`, `pelican.ts`                          | The animals. `rider.ts` is the macaw in the corner with its own small picture.                                                                                                                                                            |
+| `src/town/head.ts`                                          | The pelican's head, bill and eyes, as one skin.                                                                                                                                                                                           |
+| `src/town/foot.ts`                                          | The webbed foot of a water bird.                                                                                                                                                                                                          |
+| `src/town/wing.ts`                                          | The pelican's wings, as one skin that grows out of its body and bends with each stroke.                                                                                                                                                   |
+| `src/town/face.ts`                                          | Models the monkey's face as one smooth skin, and finds the spot on it for eyes and mouth.                                                                                                                                                 |
+| `src/town/spots.ts`                                         | Places where any monkey can do a job: the job, its tool, its ladder, how a tail is held there, and the trails to them.                                                                                                                    |
+| `src/town/room.ts`                                          | How much room there is around any place, so monkeys go sideways, take their arms in and curl their tails.                                                                                                                                 |
+| `src/town/life.ts`                                          | What the monkeys decide by themselves: where to go, also on the other planet, when, and on which way they meet nobody.                                                                                                                    |
+| `src/town/ladder.ts`                                        | How monkeys get up a ladder: a hand reaches up and holds on, and then the arms pull.                                                                                                                                                      |
+| `src/town/talk.ts`                                          | How two monkeys talk with gestures, or give each other something: who does what, and when.                                                                                                                                                |
+| `src/town/items.ts`                                         | Books and bananas that monkeys take along, hand over, put back or eat.                                                                                                                                                                    |
+| `src/town/walkers.ts`                                       | Sends monkeys around their rounds, with stops to look at things. Where they are depends only on the time.                                                                                                                                 |
+| `src/town/gait.ts`                                          | Turns the time a monkey has walked into how far it got, and back.                                                                                                                                                                         |
+| `src/town/index.ts`                                         | Puts it all together: light, clicks, the rise when the page opens and the drawing loop.                                                                                                                                                   |
+| `src/town/controls.ts`                                      | Turning, tilting and zooming by touch, mouse, wheel and pad.                                                                                                                                                                              |
+| `src/town/looks.ts`, `moods.ts`                             | The materials that everything shares, and the colours the dice switch between.                                                                                                                                                            |
+| `src/town/kit.ts`                                           | `Batch`, which merges many small shapes into one mesh, and the palette.                                                                                                                                                                   |
+| `src/town/land.ts`, `plants.ts`, `furniture.ts`, `signs.ts` | Parts to build a planet from.                                                                                                                                                                                                             |
+| `src/town/sky.ts`                                           | The colours of space, with its stars.                                                                                                                                                                                                     |
+| `src/town/water.ts`                                         | Falling water: the shape of a stream, and the drops and foam around it.                                                                                                                                                                   |
 
 ## Flat maps on round planets
 
@@ -65,8 +68,32 @@ from north to south. The space between the planets has a map of its own, which s
 So never subtract two places to see how far apart they are, because they may be on different maps or on both ends of the
 band. Use `far`, `towards` and `bearing` from `globe.ts`, and `round` for where something is drawn.
 
-A `Site` in `islands/plan.ts` puts a deck with all its things somewhere on the planet. What is on it keeps its own
+A `Site` puts a deck with all its things somewhere on the planet. What is on it keeps its own
 measures.
+
+## Every planet has a layout of its own
+
+`npm run planets` lays out the planets. It takes everything in `islands/features.ts`, bends the ways where monkeys walk
+by the planet's style in `scripts/planets.mjs`, and tries places until everything fits: clear of those ways and of each
+other, and with a way to every door. Nobody sees the ways. Two lead around the middle and part in some places, so that
+something can stand between them. Only low plants and pebbles may grow on them. What comes out is in `islands/layouts.json`, so the page has nothing to work out. The launch site is
+always on top.
+
+`npm run planets -- library 12` tries other layouts for one planet, from number 12 on. Run `npm run trial` afterwards,
+because a layout can leave a monkey without a way to its work. Then take the next number.
+
+`plot1` to `plot3` are fenced plots with building material, kept for something new. To build there, give the new thing
+that place in `features.ts` instead of the plot.
+
+## Hills and cracks
+
+`relief.ts` says how high the ground is, in two steps. Hills, hollows and craters move the corners of the ground when a
+planet is built. Cracks are too small for that, so they are a height map, which is drawn in code once and which the
+shader in `looks.ts` reads to darken them and tilt the light.
+
+The ground stays even under decks and other sites, because furniture stands at height 0. Monkeys walk up and down the
+hills by `floorOf` in `plan.ts`. Put plants on the ground with `rooted` in `land.ts`, so they stand on a hill and not in
+it. `land` in `plan.ts` picks a planet's hills and craters.
 
 ## What keeps it fast
 
@@ -78,7 +105,7 @@ download.
 - **Animals cost no draws.** They are joints with shapes from `crowd.ts` hung on them, and each kind of shape is drawn
   once for all animals. Fireflies, smoke and light on the water are drawn the same way.
 - **What you can't see doesn't move.** A planet's animals stop while it is off screen.
-- **Lamplight is worked out, not added.** Lamps stand at even distances along the paths, so the shader knows them without
+- **Lamplight is worked out, not added.** Lamps stand at even distances around the middle, so the shader knows them without
   a list. Never add a light from three.js: every pixel on every planet would pay for it.
 - **Long faces are cut only as far as the curve needs.** `Batch.fine` does it. A big flat board costs more here than it
   looks.
@@ -95,8 +122,9 @@ for reduced motion.
 
 ## Changing a planet
 
-1. Add a site to the planet in `src/town/islands/plan.ts`, with the points where monkeys stand and the ways between them
-   and the paths, and build what stands there in `workshop.ts` or `library.ts` in the same folder.
+1. Add what you want to `src/town/islands/features.ts`: how much ground it takes, the points where monkeys stand, the
+   ways between them and the doors to those ways. Build what stands there in `workshop.ts` or `library.ts` in the same
+   folder. Then run `npm run planets`.
 2. Look at the planet from all sides. Something worth looking at should be in view from each.
 3. Run `npm run budget` and `npm run trial`.
 

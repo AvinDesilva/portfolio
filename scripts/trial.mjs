@@ -4,9 +4,8 @@
  * It takes about twenty seconds.
  */
 import { createServer } from 'vite';
+import { CLEAR, nearest, solids, triangles } from './solid.mjs';
 
-/** Closest that the middle of a walking monkey may get to anything solid between these heights. Its body is 0.28 wide on each side. */
-const CLEAR = { gap: 0.3, low: 0.33, high: 0.95 };
 /** Closest that it may get to water, so its feet stay dry. */
 const DRY = 0.25;
 /** Furthest that a hand or the head may move in one picture while a monkey settles in, at 60 a second. */
@@ -50,53 +49,6 @@ const problems = [];
 const only = process.argv[2];
 const part = (name) => !only || only === name;
 const check = (fine, problem) => fine || problems.push(problem);
-
-/** Distance on the ground from a point to a triangle, given as nine numbers. */
-function toTriangle(x, z, [ax, , az, bx, , bz, cx, , cz]) {
-	const sides = [
-		[ax, az, bx, bz],
-		[bx, bz, cx, cz],
-		[cx, cz, ax, az]
-	];
-	const turns = sides.map(([x1, z1, x2, z2]) => (x2 - x1) * (z - z1) - (z2 - z1) * (x - x1));
-	if (turns.every((t) => t > 0) || turns.every((t) => t < 0)) return 0;
-	return Math.min(
-		...sides.map(([x1, z1, x2, z2]) => {
-			const [dx, dz] = [x2 - x1, z2 - z1];
-			const long = dx * dx + dz * dz;
-			const k = long ? Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / long)) : 0;
-			return Math.hypot(x - x1 - dx * k, z - z1 - dz * k);
-		})
-	);
-}
-
-/** Distance on the ground to the nearest of these triangles, if any is near enough to matter. */
-function nearest(x, z, list) {
-	let best = Infinity;
-	for (const t of list)
-		if (Math.abs(t[0] - x) < 5 && Math.abs(t[2] - z) < 5)
-			best = Math.min(best, toTriangle(x, z, t));
-	return best;
-}
-
-/** The triangles that `wanted` picks by their corners, colour and how far the wind bends them. */
-function triangles({ pos, col, count }, wanted) {
-	const list = [];
-	for (let i = 0; i < count; i += 3) {
-		const t = pos.slice(i * 3, i * 3 + 9);
-		const [r, g, b, still] = [0, 1, 2, 3].map((k) => col[i * 4 + k] / 65535);
-		if (wanted(t, [r, g, b], still === 1)) list.push(t);
-	}
-	return list;
-}
-
-/** Everything solid at the height of a monkey's body. Leaves, which move in the wind, give way. */
-const solids = (batch) =>
-	triangles(
-		batch,
-		(t, _, still) =>
-			still && Math.max(t[1], t[4], t[7]) > CLEAR.low && Math.min(t[1], t[4], t[7]) < CLEAR.high
-	);
 
 /** Everything that doesn't move in the wind, to see what a tail goes through. */
 const firm = (batch, { Box3, Triangle, Vector3 }) =>
@@ -235,6 +187,7 @@ try {
 	const { travellers } = await load('walkers');
 	const { far: apart, chart, round, towards } = await load('globe');
 	const { Trails } = await load('spots');
+	const { hillsOf } = await load('islands/plan');
 	const { Room } = await load('room');
 	const THREE = await vite.ssrLoadModule('three');
 	const { Color, Vector3 } = THREE;
@@ -261,7 +214,8 @@ try {
 			(t, [r, g, b]) =>
 				Math.abs(r - river.r) + Math.abs(g - river.g) + Math.abs(b - river.b) < 0.001
 		);
-		const solid = [...solids(parts.room), ...solids(parts.land)];
+		const hills = hillsOf(island.id);
+		const solid = [...solids(parts.room, hills), ...solids(parts.land, hills)];
 		const { points, ways } = island.trail;
 		let tightest = Infinity;
 		for (const way of part('ways') ? ways : [])
@@ -299,6 +253,16 @@ try {
 				seen.add(key);
 				const fine = nearest(x, z, solid) >= CLEAR.gap && nearest(x, z, water) >= DRY;
 				check(fine, `${island.name}: walker ${i + 1} touches something at ${key}`);
+			});
+
+		// Nobody is suddenly somewhere else
+		const were = [];
+		for (let t = 0; part('ways') && island === islands[0] && t < 360; t += 0.05)
+			walk.foresee(t).forEach((p, i) => {
+				const now = round(p, p.y ?? 0);
+				const far = were[i]?.distanceTo(now) ?? 0;
+				check(far < 0.5, `Walker ${i + 1} jumps by ${far.toFixed(1)} at ${t.toFixed(1)}`);
+				were[i] = now;
 			});
 
 		// The spots
@@ -429,7 +393,7 @@ try {
 		island.land(parts);
 		const live = island.furnish(parts, crew);
 		grow(crew);
-		crew.life.room = new Room(parts.room, parts.land);
+		crew.life.room = new Room(hillsOf(island.id), parts.room, parts.land);
 		crew.life.meet(walk.foresee);
 		for (const spot of crew.spots) {
 			const p = placeOf(spot);

@@ -1,6 +1,7 @@
 import { Color, MeshBasicMaterial, MeshLambertMaterial, type Material } from 'three';
 import { BALL, BEND, CRUNCH, PROJECT, PROJECT_LIT, SHADED, withHearts } from './bend';
 import { FACE, R, SEAM } from './globe';
+import { heightMap, TILE } from './relief';
 import { STEP } from './sites';
 import { LONGEST } from './water';
 
@@ -73,6 +74,35 @@ const GROUND = `
 			? vec3(middle, 0.0, north > 0.0 ? -100.0 : 100.0)
 			: vec3(middle + (mod(atan(way.x, way.z) - ${FACE.toFixed(5)} + PI, PI2) - PI) * ${R.toFixed(1)}, 0.0, -north);
 	}`;
+/** The place on the height map, for a part of the ground. It has a map of its own for the band and for each cap. */
+const RELIEF = `
+	{
+		vec3 way = normalize(flatBall - vec3(flatBall.x < 0.0 ? -400.0 : 400.0, 0.0, 0.0));
+		float lat = asin(way.y);
+		float lon = atan(way.x, way.z) - ${FACE.toFixed(5)};
+		float r = (${(Math.PI / 2).toFixed(5)} - abs(lat)) * ${R.toFixed(1)};
+		vec2 at = abs(lat) * ${R.toFixed(1)} < ${SEAM.toFixed(1)}
+			? vec2(lon * ${R.toFixed(1)}, -lat * ${R.toFixed(1)})
+			: vec2(sin(lon) * r, sign(lat) * cos(lon) * r);
+		// Taken from the ground itself, because the map jumps where it goes on to another one
+		vec2 dx = dFdx(at);
+		vec2 dy = dFdy(at);
+		float big = max(length(dx), length(dy));
+		vec2 fine = big > 1.0 ? vec2(0.0) : vec2(1.0);
+		raised = textureGrad(relief, at / ${TILE.toFixed(5)}, dx * fine / ${TILE.toFixed(5)}, dy * fine / ${TILE.toFixed(5)}).r;
+	}`;
+/** Tilts the light on the ground as its height map says, the way three.js does it for a bump map. */
+const BUMPS = `
+	{
+		vec3 px = dFdx(-vViewPosition);
+		vec3 py = dFdy(-vViewPosition);
+		vec3 r1 = cross(py, normal);
+		vec3 r2 = cross(normal, px);
+		float det = dot(px, r1);
+		float high = raised * 0.17;
+		vec2 slope = clamp(vec2(dFdx(high), dFdy(high)), -0.09, 0.09);
+		normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
+	}`;
 /** The way out of a bubble of glass, bent like everything else. */
 const GLASS = `
 	{
@@ -95,7 +125,8 @@ export function createLooks() {
 		/** Seconds since things began to come up out of the ground. */
 		grown: { value: 0 },
 		lampLight: { value: new Color() },
-		bulb: { value: new Color() }
+		bulb: { value: new Color() },
+		relief: { value: heightMap() }
 	};
 
 	/** Small additions to three's own materials. */
@@ -107,7 +138,8 @@ export function createLooks() {
 				${look.fall ? 'varying vec3 flow;' : ''}
 				${look.hue ? 'varying float flatX;' : ''}
 				${look.thin ? 'varying float high;\nvarying float facing;' : ''}
-				${look.lamp ? 'varying vec3 lampAt;' : ''}`;
+				${look.lamp ? 'varying vec3 lampAt;' : ''}
+				${look.ball ? 'varying vec3 flatBall;' : ''}`;
 			let move = '';
 			// Gusts travel over the islands the same way as the clouds in `sky.ts`. A plant leans with a gust and
 			// swings back, and its leaves flutter. All of it depends only on the place, so that nothing tears.
@@ -161,7 +193,8 @@ export function createLooks() {
 					${look.hue ? 'flatX = flatOne.x;' : ''}
 					${look.helmet ? GLASS : ''}
 					${look.thin ? 'high = flatOne.y;\nfacing = normalize(mat3(viewMatrix) * (bend(flatOne + vec3(0.0, 0.5, 0.0)) - roundOne)).z;' : ''}
-					${look.lamp ? LAMP : ''}`
+					${look.lamp ? LAMP : ''}
+					${look.ball ? 'flatBall = flatOne;' : ''}`
 				);
 			let fragment = shader.fragmentShader.replace(
 				'#include <common>',
@@ -211,6 +244,18 @@ export function createLooks() {
 						diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.92, 0.97), max(foam, swell));
 					}`
 				);
+			// The height map: dark in the cracks, light on top, and lit from the side the sun is on
+			if (look.ball)
+				fragment = fragment
+					.replace('#include <common>', '#include <common>\nuniform sampler2D relief;')
+					.replace(
+						'#include <color_fragment>',
+						`#include <color_fragment>
+						float raised;
+						${RELIEF}
+						diffuseColor.rgb *= 0.62 + 0.72 * raised;`
+					)
+					.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMPS}`);
 			if (look.lamp)
 				fragment = fragment.replace('#include <common>', `#include <common>\n${LAMPS}`).replace(
 					'#include <lights_fragment_begin>',

@@ -72,9 +72,10 @@ export class Room {
 	/** The top, the band and the lower cap. */
 	private sheets = [new Sheet(SIZES.cap), new Sheet(SIZES.band), new Sheet(SIZES.cap)];
 
-	constructor(...batches: Batch[]) {
+	/** `ground` is how high the hills are at a place. */
+	constructor(ground: (x: number, z: number) => number, ...batches: Batch[]) {
 		for (const batch of batches)
-			batch.solid(LOW, HIGH, CELL, (x, z) => {
+			batch.solid(LOW, HIGH, CELL, ground, (x, z) => {
 				const c = chart(z);
 				const sheet = this.sheets[c + 1];
 				if (!sheet) return;

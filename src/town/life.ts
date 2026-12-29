@@ -1169,6 +1169,12 @@ export class Life {
 		}
 	}
 
+	/** The part of the way around the top on which those who always travel come back to the rocket. */
+	private taken = new Set<string>();
+	keepOff(points: string[]) {
+		this.taken = new Set(points.map((name) => `:${name}`));
+	}
+
 	/** How high the ground is at a place. */
 	floor(x: number, z: number) {
 		return this.land(x, z);
@@ -1745,12 +1751,24 @@ export class Life {
 		return there.some((q) => touch(p, { x: q.x - x, z: q.z - z, facing: q.facing }, true, WIDE));
 	}
 
+	/** The points on the shortest way. To the rocket and from it, that is on the side where nobody comes back, if it can. */
+	private route(from: string, to: string, blocked: (a: string, b: string) => boolean) {
+		const quiet =
+			[from, to].includes(`:${GATE}`) &&
+			this.trails.route(
+				from,
+				to,
+				(a, b) => (this.taken.has(a) && this.taken.has(b)) || blocked(a, b)
+			);
+		return quiet || this.trails.route(from, to, blocked);
+	}
+
 	/** The way past everyone who stays where they are. It may be a bit longer than usual, or up to twice as long if `far`. */
 	private way(one: Resident, from: string, to: string, far = false) {
 		const { residents, trails } = this;
 		const parked = residents.filter((o) => o !== one && !o.trip).map((o) => o.stays);
 		const here: Place = { x: 0, z: 0, facing: 0 };
-		const route = trails.route(from, to, (a, b) => {
+		const blocked = (a: string, b: string) => {
 			const [p, q] = [trails.points.get(a)!, trails.points.get(b)!];
 			if (this.stuck(p, q)) return true;
 			const [dx, dz] = towards(p, q);
@@ -1764,7 +1782,8 @@ export class Life {
 				if (near.some((o) => touch(here, o))) return true;
 			}
 			return false;
-		});
+		};
+		const route = this.route(from, to, blocked);
 		const way = route?.map((name) => trails.points.get(name)!);
 		if (!way) return null;
 		// Turning back on the way looks lost
@@ -1884,7 +1903,7 @@ export class Life {
 		const key = `${a} ${b}`;
 		let far = this.direct.get(key);
 		if (far === undefined) {
-			const way = this.trails.route(a, b)!.map((name) => this.trails.points.get(name)!);
+			const way = this.route(a, b, () => false)!.map((name) => this.trails.points.get(name)!);
 			far = length(way);
 			this.direct.set(key, far);
 		}

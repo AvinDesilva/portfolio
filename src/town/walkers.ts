@@ -8,7 +8,7 @@ import { lasts, shuffled, turning, walked, wrap } from './gait';
 import { ink } from './kit';
 import { sitAboard, type Foresee, type Place } from './life';
 import { Monkey, PACE, type Stance } from './monkey';
-import { AROUND, aroundPole, LANE, put, STEP, TURNS } from './sites';
+import { aroundPole, climb, lane as laneOf, put, ringAt, STEP, TURNS } from './sites';
 
 /** Even steps along a way over a planet, worked out once. Finding a place on it then costs the same however long it is. */
 export class Track {
@@ -137,7 +137,8 @@ function course(track: Track, lap: number, all: Stop[], closed: boolean) {
 		for (const one of legs) {
 			leg = one;
 			const whole = one.stay + lasts(one.far, speed);
-			if (time < from + whole) break;
+			// Whoever is there early stays at the end
+			if (time < from + whole || one === legs[legs.length - 1]) break;
 			from += whole;
 		}
 		const { stop, turn, stay } = leg;
@@ -339,17 +340,21 @@ function leanOnStick(who: Monkey, step: number, _over: number, even: number) {
 
 /** A place on one of a planet's sites, seen from the middle of the world. */
 const on = (port: Port, site: string, x: number, z: number): [number, number] => {
-	const [px, pz] = put(plans[port][site], x, z);
+	const [px, pz] = put(plans[port].sites[site as never], x, z);
 	return [places[port].x + px, pz];
 };
-/** The point of the southern lane that is `i` steps to the right of the front, where those who go around walk. */
-const lane = (port: Port, i: number): [number, number] => [places[port].x + i * STEP, LANE];
+/** A point of the southern lane, where those who go around walk: `by` further than where a site is. */
+const lane = (port: Port, site: string, by = 0): [number, number] => {
+	const { at } = plans[port].sites[site as never] as { at: [number, number] };
+	const [x, z] = laneOf(plans[port].layout, at[0] / STEP + by, 1);
+	return [places[port].x + x, z];
+};
 
 /** What there is to see and do on the way around the workshop's planet. */
 const works: Stop[] = [
 	{
 		// Has a look at who wins
-		at: lane('workshop', -0.4),
+		at: lane('workshop', 'battle'),
 		face: on('workshop', 'battle', -1.9, -1.05),
 		stay: 14,
 		act(who, t) {
@@ -361,8 +366,8 @@ const works: Stop[] = [
 	},
 	{
 		// Shades its eyes and looks for home among the stars
-		at: lane('workshop', 5.4),
-		face: on('workshop', 'dish', 0, 0),
+		at: lane('workshop', 'buggy'),
+		face: on('workshop', 'buggy', 0, 0),
 		stay: 14,
 		act(who, t) {
 			who.grab(1, 0.2, 0.6, 0.38, [1, -0.4, 0]);
@@ -375,7 +380,7 @@ const works: Stop[] = [
 const reads: Stop[] = [
 	{
 		// Shades its eyes and looks out for the pelican
-		at: lane('library', 2.2),
+		at: lane('library', 'pier', 0.3),
 		face: on('library', 'pier', -1.2, -10.9),
 		stay: 14,
 		act(who, t) {
@@ -386,7 +391,7 @@ const reads: Stop[] = [
 	},
 	{
 		// Has a look at how the bananas grow
-		at: lane('library', -1.1),
+		at: lane('library', 'garden'),
 		face: on('library', 'garden', 0.1, 6.2),
 		stay: 14,
 		act(who, t) {
@@ -402,13 +407,13 @@ const reads: Stop[] = [
 const sights: Stop[] = [
 	{
 		// Sees how the house comes along
-		at: lane('workshop', 1.8),
+		at: lane('workshop', 'canary'),
 		face: on('workshop', 'canary', 1.35, 2.05),
 		stay: 15,
 		act: works[0].act
 	},
 	{
-		at: lane('library', 0.2),
+		at: lane('library', 'shelves'),
 		face: on('library', 'shelves', -1.1, -3.5),
 		stay: 15,
 		act(who, t) {
@@ -424,51 +429,58 @@ const sights: Stop[] = [
 const round = (port: Port) =>
 	new Track(
 		Array.from({ length: TURNS }, (_, i) => {
-			const [x, z] = lane(port, i > TURNS / 2 ? i - TURNS : i);
-			return { x, z };
+			const [x, z] = laneOf(plans[port].layout, i > TURNS / 2 ? i - TURNS : i, 1);
+			return { x: places[port].x + x, z };
 		}),
 		true
 	);
 /** From the rocket down to the middle, past the front and up to the rocket again. */
 const outing = (port: Port) => {
-	const at = ([x, z]: [number, number]) => ({ x: places[port].x + x, z });
-	const top = (i: number, r = AROUND) => at(aroundPole(NORTH, i, r));
-	const [x, z] = door(0);
-	const down = [-2.96, -2.7, -2.2, -1.5, 0, 1.5, 2.2, 2.7, 2.96].map((i) => {
-		const [px, pz] = lane(port, i);
-		const k = Math.abs(i);
-		return { x: px, z: pz - 2 * LANE * smooth((k - 2.2) / 0.7) };
-	});
+	const { layout } = plans[port];
+	const at = ([x, z]: number[]) => ({ x: places[port].x + x, z });
+	/** On the way around the top, or `out` from it. */
+	const top = (i: number, out = 0) => at(aroundPole(NORTH, i, ringAt(layout, NORTH, i) + out));
+	const near = (i: number) => at(aroundPole(NORTH, i, 2.65));
+	const [go, back] = layout.up;
+	const [west, east] = [go[0] - TURNS, back[0]];
+	const [w, e] = [west + go[1], east + back[1]];
+	/** Leaves the northern lane for the southern one, and comes back to it at the end. */
+	const cross = (i: number) => {
+		const k = Math.min(i - west, east - i);
+		return at(laneOf(layout, i, 1 - 2 * smooth((0.8 - k) / 0.7)));
+	};
+	const front = [];
+	for (let i = west + 2; i <= east - 2; i++) front.push(i);
+	const over = [];
+	for (let i = Math.ceil(e) - 1; i > -3; i--) over.push(i);
+	const start = at(door(0));
 	return new Track([
-		at([x, z]),
-		top(-3.6, 2.6),
-		top(-3.15),
-		top(-3, 4.2),
-		top(-3, 7),
-		at([-3 * STEP, -3.2]),
-		...down,
-		at([3 * STEP, -3.2]),
-		top(3, 7),
-		top(3, 4.2),
-		top(2.8, 3.35),
-		top(2),
-		top(1),
-		top(0),
-		top(-1),
-		top(-2),
-		top(-3, 3.2),
-		top(-3.7, 2.6),
-		at([x, z])
+		start,
+		near(w < -3.5 ? -4 : -3.6),
+		...(w > -2.5 ? [top(-3)] : []),
+		top(w - (w < -3.5 ? 0 : 0.15)),
+		top(w, 0.9),
+		at(climb(layout, NORTH, go, 0.6)),
+		...[0.04, 0.3, 0.8, 1.5].map((k) => cross(west + k)),
+		...front.map(cross),
+		...[1.5, 0.8, 0.3, 0.04].map((k) => cross(east - k)),
+		at(climb(layout, NORTH, back, 0.6)),
+		top(e, 0.9),
+		top(e - 0.2, 0.05),
+		...over.map((i) => top(i)),
+		near(-3),
+		near(-3.7),
+		start
 	]);
 };
 
 /** Seconds for one round, and how far apart those are who go the same way. */
 const LAP = 120;
 /** How many seconds those who go around are ahead of the rocket, so that nobody meets who comes from it. */
-const AHEAD = { workshop: 32, library: 30 };
+const AHEAD = { workshop: plans.workshop.layout.ahead, library: plans.library.layout.ahead };
 
 /** The monkeys that go around the planets, and from one to the other. */
-export function travellers(crew: Troop) {
+export function travellers(crew: Troop, ahead = AHEAD) {
 	/** Both hands under something held at height `y`. */
 	const under = (y: number) => (who: Monkey) => {
 		who.grab(0, -0.14, y, 0.41);
@@ -519,7 +531,6 @@ export function travellers(crew: Troop) {
 		lap: FLIGHTS * LAPS,
 		stops: sights
 	};
-	const ahead = AHEAD;
 	const walkers: Walker[] = [
 		{ round: rounds.workshop, lap: LAP, who: guard, ahead: ahead.workshop, stops: works },
 		{

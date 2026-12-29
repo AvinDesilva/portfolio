@@ -5,11 +5,11 @@ import { bench, crate, frame, portrait, poster, slab, stand, tools } from '../fu
 import { ink, LIT, seeded, type Batch } from '../kit';
 import { Item } from '../items';
 import { wild } from '../land';
-import { crystals, deck, flag, launchpad, pond, saucer, telescope } from '../decor';
+import { crystals, deck, flag, launchpad, plot, pond, saucer, telescope } from '../decor';
 import { landing as port } from '../bend';
 import { Life, type Place } from '../life';
 import { places } from '../globe';
-import { build, FLOOR, trailOf } from '../sites';
+import { build, FLOOR, returns, trailOf } from '../sites';
 import { floorOf, plans } from './plan';
 import { Monkey, SIZE } from '../monkey';
 import { passing } from '../pelican';
@@ -20,7 +20,8 @@ import { pour, spray, type Fall } from '../water';
 import type { Island } from '.';
 
 const at = places.library;
-const plan = plans.library;
+const planet = plans.library;
+const plan = planet.sites;
 
 /** The big tree, and the end of the bough that a monkey hangs from to read. */
 const readingTree = { x: -4.6, z: -6.5 };
@@ -137,8 +138,13 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 	const on = (id: keyof typeof plan, make: () => void) =>
 		build(plan[id], [b, glow, fall], null, make);
 	const rand = seeded(8);
-	wild(b, glow, plan, 15);
+	wild(b, glow, planet, 15, {
+		groves: [['bamboo'], ['round', 'treeFern'], ['bamboo', 'banana']],
+		wide: 4.2,
+		trees: 24
+	});
 	on('pad', () => launchpad(b, glow));
+	for (const id of ['plot1', 'plot2', 'plot3'] as const) on(id, () => plot(b, glow, id));
 	on('tree', () => greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand));
 	on('pier', () => pier(b, glow, seeded(51)));
 	on('garden', () => {
@@ -205,7 +211,7 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	for (const [id, site] of Object.entries(plan))
 		if (site.deck && id !== 'pier')
 			build(site, [b, glow], null, () =>
-				deck(b, glow, site.deck!, boards, ink.leaf, Math.sign(site.at[1]))
+				deck(b, glow, site.deck!, boards, ink.leaf, site.base === Math.PI ? 1 : -1)
 			);
 	const y = FLOOR;
 	const rand = seeded(5);
@@ -546,7 +552,7 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 				// A small one sits further forward and higher up on the stool, or its head wouldn't get onto the table
 				const less = SIZE - who.size;
 				who.sit(0.45 + less * 0.59);
-				who.root.position.z -= less * 0.3;
+				who.root.translateZ(less * 0.3);
 			},
 			act(who, t) {
 				const less = SIZE - who.size;
@@ -955,7 +961,7 @@ function outdoors(crew: Troop, life: Life) {
 			tail: [0.4],
 			tool: can,
 			act(who, t) {
-				who.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.28;
+				who.root.rotation.y += Math.sin(t * 0.8) * 0.28;
 				who.grab(1, grip.x, grip.y, grip.z);
 				who.level(1);
 				// Pours for a while, then lifts the can to look
@@ -1042,7 +1048,7 @@ function outdoors(crew: Troop, life: Life) {
 	};
 }
 
-const trail = trailOf(plan);
+const trail = trailOf(planet);
 
 export const library: Island = {
 	id: 'library',
@@ -1056,6 +1062,7 @@ export const library: Island = {
 	furnish({ room, glow }, crew) {
 		const life = new Life(crew, at, trail, 12);
 		life.land = floorOf('library');
+		life.keepOff(returns(planet.layout));
 		const acts = [furnish(room, glow, crew, life), outdoors(crew, life)];
 		return (t, lit) => acts.forEach((act) => act(t, lit));
 	}

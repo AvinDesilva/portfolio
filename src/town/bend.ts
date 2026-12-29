@@ -1,8 +1,12 @@
 import { MeshDepthMaterial, RGBADepthPacking, Vector3 } from 'three';
 import { FACE, hearts, homes, out, R } from './globe';
+import { plans } from './islands/plan';
+import { put } from './sites';
 
-/** Where the pelican lands on the band of the library, and which way it comes in, as an angle. */
-export const landing = { x: 9.3, z: -3.2, turn: -Math.PI / 2 };
+const { pier } = plans.library.sites;
+const [x, z] = put(pier, -1.2, -10.88);
+/** Where the pelican lands: at the end of the dock, on the band of the library, and which way it comes in, as an angle. */
+export const landing = { x, z, turn: pier.turn ?? 0 };
 /** How far around there it goes along with the ground. */
 const NEAR = 2.6;
 
