@@ -17,7 +17,10 @@ import { Batch, ink, LIT } from './kit';
 const WIDE = 5.2;
 const TALL = 1.25;
 /** How far below the middle of its planet a board hangs. */
-const LOW = R + 2.05;
+const LOW = R + 2.7;
+
+/** How far in front of the middle of its planet, so no plant covers it. How near something is doesn't show otherwise. */
+const NEAR = 14;
 
 /** The name, painted on the wood. `ready` is called when the page's font has loaded. */
 function painted(name: string, ready: () => void) {
@@ -101,7 +104,7 @@ export function sign(
 		words,
 		/** Hangs it below its planet, as seen by this camera. */
 		turn(camera: Camera, size: number) {
-			down.set(0, -LOW, 0).applyQuaternion(camera.quaternion).add(hearts[id]);
+			down.set(0, -LOW, NEAR).applyQuaternion(camera.quaternion).add(hearts[id]);
 			board.visible = words.visible = size > 0.01;
 			for (const one of [board, words]) {
 				one.position.copy(down);

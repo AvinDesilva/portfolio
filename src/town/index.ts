@@ -51,18 +51,21 @@ import { backdrop } from './sky';
 import { createRocket, moon, planets } from './space';
 import { travellers } from './walkers';
 
+/** How far from the front you see a bench up close. */
+const LEAN = 0.75;
+
 /** A point on a bench, seen from the middle of the world's flat map, with its height as y. */
 const spotOn = ({ at, plan }: Island, site: string, [x, y, z]: [number, number, number]) => {
 	const [px, pz] = put(plan[site], x, z);
 	return new Vector3(at.x + px, y, at.z + pz);
 };
 /** A close look at each bench: the point to look at, and the turn that brings it to the front. */
-const closeUps: Record<string, { at: Vector3; on: Port; turn: number }> = {};
+const closeUps: Record<string, { at: Vector3; on: Port; turn: number; tilt: number }> = {};
 const labelSpots: Record<string, Vector3> = {};
 for (const island of islands)
 	for (const [id, { site, label, look }] of Object.entries(island.benches)) {
 		const at = spotOn(island, site, look);
-		closeUps[id] = { at, on: island.id, turn: (at.x - island.at.x) / R };
+		closeUps[id] = { at, on: island.id, turn: (at.x - island.at.x) / R, tilt: -at.z / R - LEAN };
 		labelSpots[id] = spotOn(island, site, label);
 	}
 
@@ -86,11 +89,8 @@ export interface Options {
 	onRisen: () => void;
 }
 
-/** How much higher the workshop floats on a tall, narrow screen, which would stay empty above and below otherwise. */
-const STAGGER = 7;
-/** How much of that a screen of this shape gets: none when it is less than 1.5 times as high as wide. */
-const staggerFor = (width: number, height: number) =>
-	STAGGER * clamp((height / width - 1.5) / 0.4, 0, 1);
+/** How far a screen of this shape is on the way to a tall one: not at all when it is less than 1.5 times as high as wide. */
+const tallness = (width: number, height: number) => clamp((height / width - 1.5) / 0.4, 0, 1);
 
 /**
  * Which screen of a folding phone the page is on, if any. Half of the inside screen counts as the front one, which is
@@ -106,7 +106,8 @@ const foldOf = (width: number, height: number) => {
 /** The page is drawn in large pixels, as old consoles did: this many of the page's own for each. Fewer on phones. */
 const PIXEL = { wide: 1.35, narrow: 1.1 };
 
-const TILT = Math.atan(Math.SQRT1_2);
+/** How far from above you see the planets at first. */
+const TILT = 0.4;
 /** The last bit of tilt is skipped, so a drag comes to rest exactly level and a sideways swipe stays there. */
 const SKIP = 0.12;
 const tiltBy = (hand: number) => {
@@ -366,8 +367,6 @@ export async function createTown(o: Options) {
 	/** Read from the page only when it changes, because asking on every frame makes the browser lay it out again. */
 	let margins = o.insets();
 
-	/** How much higher the workshop floats than the library right now. */
-	let staggered = 0;
 	/** The view of all planets on an upright screen: between `upright` and `tall`, depending on its shape. */
 	const stacked: View = { ...upright };
 
@@ -386,7 +385,8 @@ export async function createTown(o: Options) {
 		// Everything is measured from the planet that the view turns around.
 		const on = place?.id ?? anchor;
 		v.copy(on && !place ? homes[on] : view.at);
-		if (on) v.y += ((on === 'workshop' ? 1 : -1) * staggered) / 2;
+		const { apart } = view;
+		if (on) v.y += ((on === 'workshop' ? 1 : -1) * apart) / 2;
 		const [x, y, z] = v;
 		if (close) round(close.at, close.at.y, v).sub(hearts[close.on]).y -= 0.5;
 		else v.set(0, 0, 0);
@@ -405,8 +405,9 @@ export async function createTown(o: Options) {
 			cy: top + h / 2,
 			turn: (close?.turn ?? view.turn) + hand.turn,
 			from: view.from,
-			apart: staggered,
-			tilt: tiltBy(hand.tilt)
+			apart,
+			// A bench is seen from the front, and the flat view makes no difference to that
+			tilt: close ? close.tilt + hand.tilt + (flat ? TILT : 0) : tiltBy(hand.tilt)
 		};
 	};
 
@@ -481,11 +482,10 @@ export async function createTown(o: Options) {
 		crowd.rise((i) => Math.max(0.0001, settle((rise - 2.4 - (i % 13) * 0.07) / 0.6, 2)));
 	};
 
-	/** Floats the planets at the heights that fill a screen of this shape best. */
-	const stagger = () => {
-		staggered = fold || flat ? 0 : staggerFor(width, height);
-		const k = staggered / STAGGER;
-		for (const key of ['w', 'h'] as const)
+	/** Fits the view of the stacked planets to the shape of the screen. */
+	const stack = () => {
+		const k = tallness(width, height);
+		for (const key of ['w', 'h', 'apart'] as const)
 			stacked[key] = upright[key] + (tall[key] - upright[key]) * k;
 	};
 
@@ -612,7 +612,7 @@ export async function createTown(o: Options) {
 		renderer.setPixelRatio(1 / (width < 720 ? PIXEL.narrow : PIXEL.wide));
 		renderer.setSize(width, height, false);
 		measure();
-		stagger();
+		stack();
 		if (performance.now() < unfolding) {
 			// Stays where it was, counted from the right edge, and glides from there. The size can change in several steps.
 			eye.cx += width - before;
@@ -651,6 +651,7 @@ export async function createTown(o: Options) {
 		},
 		tilts: [-TILT - UNDER, 0.55],
 		onLetGo() {
+			if (item) return;
 			const on = Math.abs(tiltBy(hand.tilt)) < 0.1;
 			// Exactly level, however little was missing
 			if (on) hand.tilt = -TILT;
@@ -689,7 +690,6 @@ export async function createTown(o: Options) {
 
 	const setFlat = (on: boolean) => {
 		flat = on;
-		stagger();
 		o.onFlat(on);
 	};
 

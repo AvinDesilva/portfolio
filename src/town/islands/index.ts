@@ -21,6 +21,8 @@ export interface View {
 	turn: number;
 	/** From which side you look at the planets together. It moves them over the screen, but doesn't turn them. */
 	from: number;
+	/** How much higher the workshop floats than the library. */
+	apart: number;
 }
 
 /** The meshes an island is made of. Everything put in them is merged, so it costs no extra draws. */
@@ -73,30 +75,46 @@ const LEVELLED = -Math.PI / 4 - Math.atan2(-homes.library.z, homes.library.x);
 const middle = (x = 0, y = 0, z = 0) => new Vector3(x, LEVEL + y, z);
 
 /** The view of all planets together, and the one for a phone held upright. Widen both for a new planet. */
-export const overview: View = { at: middle(0, 0.4), w: 46, h: 36, turn: 0, from: 0 };
+export const overview: View = {
+	at: middle(0, 0.6),
+	w: 46,
+	h: 32,
+	turn: 0,
+	from: LEVELLED + 0.25,
+	apart: 3
+};
 // On a phone they are stacked instead of floating side by side.
-export const upright: View = { at: middle(0, 0.2), w: 27, h: 44, turn: 0, from: 0.62 };
+export const upright: View = {
+	at: middle(0, -0.3),
+	w: 25.5,
+	h: 42,
+	turn: 0,
+	from: 0.35,
+	apart: 10
+};
 /** The same for a tall phone, where one planet floats higher. */
-export const tall: View = { ...upright, h: 47 };
+export const tall: View = { ...upright, h: 47, apart: 14 };
 /** The inside screen of a folding phone: the workshop on the left and the library on the right. */
-export const opened: View = { at: middle(0, 0.3), w: 42, h: 27, turn: 0, from: LEVELLED };
+export const opened: View = { at: middle(0, 0), w: 43, h: 29, turn: 0, from: LEVELLED, apart: 0 };
 /** Its front screen: only the library, as large as on the inside, so opening the phone reveals the workshop beside it. */
 export const front: View = {
 	at: homes.library.clone().setY(LEVEL + 0.4),
 	w: 21,
 	h: 23,
 	turn: 0,
-	from: LEVELLED
+	from: LEVELLED,
+	apart: 0
 };
 /** The front screen held sideways. */
 export const frontWide: View = { ...front, w: 28, h: 21 };
 /** The view of all planets from straight aside. */
-export const level: View = { ...opened, w: 41, h: 25 };
+export const level: View = { ...opened, w: 43, h: 28 };
 /** The view of one planet, by its id. */
 export const viewOf = (id: Port): View => ({
 	at: homes[id].clone().setY(LEVEL + 0.5),
 	w: 2 * (R + 3),
 	h: 2 * (R + 2.6),
 	turn: 0,
-	from: 0
+	from: LEVELLED,
+	apart: 0
 });

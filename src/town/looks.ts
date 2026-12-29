@@ -1,5 +1,6 @@
 import { Color, MeshBasicMaterial, MeshLambertMaterial, type Material } from 'three';
 import { BALL, BEND, CRUNCH, PROJECT, PROJECT_LIT, SHADED, withHearts } from './bend';
+import { FACE, R, SEAM } from './globe';
 import { STEP } from './sites';
 import { LONGEST } from './water';
 
@@ -16,6 +17,10 @@ interface Look {
 	bulb?: boolean;
 	/** A thin bubble of glass, of which only the rim and a glint show. */
 	helmet?: boolean;
+	/** Its tall parts let what is behind them through where they stand between you and the ground. */
+	thin?: boolean;
+	/** Drawn on every other pixel only. */
+	dots?: boolean;
 	/** Lit by the nearest lamp. */
 	lamp?: boolean;
 	/** Round already, such as the ground of a planet. */
@@ -25,31 +30,55 @@ interface Look {
 }
 
 /** How far the light of a lamp reaches. */
-const GLOW = 5.6;
+const GLOW = 4.6;
 /**
- * Where the lamp hangs that lights a place on the flat maps: one over every other point of the middle path, on the
- * north side over the even ones and on the south side over the odd ones, and one over each pole.
+ * The light of the lamps that hang near a place on the flat maps, as seen by the camera. There is one over every other
+ * point of the middle path, on the north side over the even ones and on the south side over the odd ones, and one over
+ * each pole.
  */
-const LAMP = `
-	{
-		// An animal is lit by one lamp as a whole
-		vec3 middle = flatOne;
-		#ifdef USE_INSTANCING
-			middle = (modelMatrix * instanceMatrix[3]).xyz;
-		#endif
-		toLamp = mat3(viewMatrix) * (bend(lampOver(middle)) - roundOne);
-	}`;
 const LAMPS = `
-	vec3 lampOver(vec3 p) {
-		float c = floor(p.z / 100.0 + 0.5);
-		if (c > 5.0) return p + vec3(0.0, 1000.0, 0.0);
+	${BEND}
+	vec3 lampOver(vec3 p, float side) {
 		float middle = p.x < 0.0 ? -400.0 : 400.0;
-		if (c != 0.0) return vec3(middle, 3.0, c * 100.0);
 		float i = (p.x - middle) / ${STEP.toFixed(5)};
-		i = p.z < 0.0 ? floor(i / 2.0 + 0.5) * 2.0 : floor(i / 2.0) * 2.0 + 1.0;
-		return vec3(middle + i * ${STEP.toFixed(5)}, 2.6, p.z < 0.0 ? -2.9 : 2.9);
+		i = side < 0.0 ? floor(i / 2.0 + 0.5) * 2.0 : floor(i / 2.0) * 2.0 + 1.0;
+		return vec3(middle + i * ${STEP.toFixed(5)}, 2.6, 2.9 * side);
+	}
+	float shine(vec3 lamp, vec3 at, vec3 normal) {
+		// The same sum as a point light in three.js that reaches this far
+		vec3 to = (viewMatrix * vec4(bend(lamp), 1.0)).xyz - at;
+		float far = length(to);
+		float fade = clamp(1.0 - pow4(far / ${GLOW.toFixed(1)}), 0.0, 1.0);
+		return saturate(dot(normal, to / far)) * fade * fade / max(pow(far, 1.5), 0.01);
+	}
+	float shines(vec3 lampAt, vec3 at, vec3 normal) {
+		float c = floor(lampAt.z / 100.0 + 0.5);
+		if (c > 5.0) return 0.0;
+		if (c != 0.0) return shine(vec3(lampAt.x < 0.0 ? -400.0 : 400.0, 3.0, c * 100.0), at, normal);
+		return shine(lampOver(lampAt, -1.0), at, normal) + shine(lampOver(lampAt, 1.0), at, normal);
 	}`;
-
+/** The place on the flat maps that is lit. An animal is lit as a whole. */
+const LAMP = `
+	lampAt = flatOne;
+	#ifdef USE_INSTANCING
+		lampAt = (modelMatrix * instanceMatrix[3]).xyz;
+	#endif`;
+/** The same for the ground, which is round: its place on the flat maps is found by the way there from its middle. */
+const GROUND = `
+	{
+		float middle = lampAt.x < 0.0 ? -400.0 : 400.0;
+		vec3 way = normalize(lampAt - vec3(middle, 0.0, 0.0));
+		float north = asin(way.y) * ${R.toFixed(1)};
+		spot = abs(north) > ${SEAM.toFixed(1)}
+			? vec3(middle, 0.0, north > 0.0 ? -100.0 : 100.0)
+			: vec3(middle + (mod(atan(way.x, way.z) - ${FACE.toFixed(5)} + PI, PI2) - PI) * ${R.toFixed(1)}, 0.0, -north);
+	}`;
+/** The way out of a bubble of glass, bent like everything else. */
+const GLASS = `
+	{
+		vec3 way = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * position);
+		out3 = normalize(mat3(viewMatrix) * (bend(flatOne + way * 0.02) - roundOne));
+	}`;
 /**
  * All materials of the planets. Every planet uses these same ones, so another planet needs no new shader.
  *
@@ -77,7 +106,8 @@ export function createLooks() {
 			const shared = `
 				${look.fall ? 'varying vec3 flow;' : ''}
 				${look.hue ? 'varying float flatX;' : ''}
-				${look.lamp ? 'varying vec3 toLamp;' : ''}`;
+				${look.thin ? 'varying float high;\nvarying float facing;' : ''}
+				${look.lamp ? 'varying vec3 lampAt;' : ''}`;
 			let move = '';
 			// Gusts travel over the islands the same way as the clouds in `sky.ts`. A plant leans with a gust and
 			// swings back, and its leaves flutter. All of it depends only on the place, so that nothing tears.
@@ -120,7 +150,6 @@ export function createLooks() {
 					uniform float wind;
 					${look.bright ? '' : 'uniform vec3 homes[2];'}
 					${look.ball ? BALL : BEND}
-					${look.lamp ? LAMPS : ''}
 					${look.helmet ? 'varying vec3 out3;' : ''}
 					${shared}`
 				)
@@ -130,7 +159,8 @@ export function createLooks() {
 					'#include <project_vertex>',
 					`${look.bright ? PROJECT : PROJECT_LIT}
 					${look.hue ? 'flatX = flatOne.x;' : ''}
-					${look.helmet ? 'out3 = normalize(mat3(viewMatrix) * mat3(modelMatrix) * mat3(instanceMatrix) * position);' : ''}
+					${look.helmet ? GLASS : ''}
+					${look.thin ? 'high = flatOne.y;\nfacing = normalize(mat3(viewMatrix) * (bend(flatOne + vec3(0.0, 0.5, 0.0)) - roundOne)).z;' : ''}
 					${look.lamp ? LAMP : ''}`
 				);
 			let fragment = shader.fragmentShader.replace(
@@ -181,17 +211,16 @@ export function createLooks() {
 						diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.92, 0.97), max(foam, swell));
 					}`
 				);
-			// The same sum as a point light in three.js that reaches this far.
 			if (look.lamp)
-				fragment = fragment.replace(
+				fragment = fragment.replace('#include <common>', `#include <common>\n${LAMPS}`).replace(
 					'#include <lights_fragment_begin>',
 					`#include <lights_fragment_begin>
-					{
-						float far = length(toLamp);
-						float fade = clamp(1.0 - pow4(far / ${GLOW.toFixed(1)}), 0.0, 1.0);
-						reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * lampLight *
-							saturate(dot(geometryNormal, toLamp / far)) * fade * fade / max(pow(far, 1.5), 0.01);
-					}`
+						{
+							vec3 spot = lampAt;
+							${look.ball ? GROUND : ''}
+							reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * lampLight *
+								shines(spot, -vViewPosition, geometryNormal);
+						}`
 				);
 			if (look.fall)
 				fragment = fragment.replace(
@@ -207,7 +236,7 @@ export function createLooks() {
 						`#include <opaque_fragment>
 					{
 						vec3 n = normalize(out3);
-						float edge = step(0.9, length(n.xy)) * 1.7 + smoothstep(0.72, 0.9, length(n.xy)) * 0.3;
+						float edge = step(0.95, length(n.xy)) * 1.7 + smoothstep(0.75, 0.95, length(n.xy)) * 0.25;
 						float glint = step(0.985, dot(n, normalize(vec3(-0.55, 0.5, 0.55))));
 						if (n.z < 0.0) discard;
 						float see = max(edge * 0.62, glint);
@@ -217,6 +246,23 @@ export function createLooks() {
 						gl_FragColor.rgb = mix(vec3(0.5, 0.78, 0.98), vec3(1.0), glint);
 					}`
 					);
+			// In a pattern of dots, as old consoles drew it
+			if (look.thin)
+				fragment = fragment.replace(
+					'#include <opaque_fragment>',
+					`#include <opaque_fragment>
+					{
+						float gone = smoothstep(1.3, 2.0, high) * smoothstep(0.5, 0.75, facing) * 0.8;
+						vec2 q = floor(mod(gl_FragCoord.xy, 2.0));
+						if ((mod(q.x * 2.0 + q.y * 3.0, 4.0) + 0.5) / 4.0 < gone) discard;
+					}`
+				);
+			if (look.dots)
+				fragment = fragment.replace(
+					'#include <opaque_fragment>',
+					`#include <opaque_fragment>
+					if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;`
+				);
 			fragment = fragment.replace('#include <dithering_fragment>', CRUNCH);
 			shader.fragmentShader = fragment;
 		};
@@ -234,7 +280,7 @@ export function createLooks() {
 	water.transparent = true;
 	return {
 		uniforms,
-		land: lit({ lamp: true, hue: true, grow: true, sway: true }),
+		land: lit({ thin: true, lamp: true, hue: true, grow: true, sway: true }),
 		room: lit({ lamp: true, grow: true, sway: true }),
 		glow: bright({ grow: true, bulb: true }),
 		water,
@@ -247,7 +293,8 @@ export function createLooks() {
 		/** For parts of animals that bend, and have a colour for each point. */
 		skin: lit({ lamp: true }),
 		helmet: plain({ helmet: true }),
-		shade: plain({}, '#000'),
+		/** Every other pixel, so the ground shows through. */
+		shade: plain({ dots: true }, '#000'),
 		/** For fireflies and other small things that shine. */
 		spark: plain({ bulb: true })
 	};

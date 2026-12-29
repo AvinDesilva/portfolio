@@ -211,17 +211,23 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	const quarter = Math.PI / 2;
 	const cover = () => covers[Math.floor(rand() * covers.length)];
 
-	const shelves = (w: number, first: number) => {
+	const shelves = (w: number) => {
 		b.box(w, 2.26, 0.05, ink.woodDeep, 0, 0, 0.03);
 		for (const s of [-1, 1]) {
 			b.box(0.09, 2.26, 0.44, ink.wood, (s * w) / 2, 0, 0.23);
 			b.box(0.05, 1.96, 0.02, ink.woodTop, (s * w) / 2, 0.15, 0.455);
 		}
 		b.box(w + 0.2, 0.1, 0.54, ink.woodTop, 0, 2.26, 0.25);
-		b.box(w + 0.24, 0.05, 0.74, ink.leaf, 0, 2.42, 0.27, [0.16, 0, 0]);
-		b.box(w + 0.24, 0.07, 0.07, ink.leafDark, 0, 2.31, 0.62);
+		// Books on top, which is what shows from above
+		for (let i = 0; i < 3; i++)
+			for (let k = 0; k < 3; k++)
+				b.box(0.3, 0.06, 0.22, cover(), (i - 1) * w * 0.3 + rand() * 0.2, 2.36 + k * 0.06, 0.24, [
+					0,
+					rand() * 1.2,
+					0
+				]);
 		b.box(w + 0.1, 0.12, 0.48, ink.woodDark, 0, 0, 0.24);
-		for (let r = first; r < 4; r++) {
+		for (let r = 0; r < 4; r++) {
 			const y = 0.12 + r * 0.54;
 			b.box(w, 0.05, 0.42, ink.woodTop, 0, y, 0.23);
 			let a = -w / 2 + 0.1;
@@ -270,12 +276,11 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 			}
 		}
 	};
-	/** A bookcase with its own small roof against the rain, and books on both sides. It faces +z before it is turned. */
+	/** A bookcase with books on both sides. It faces +z before it is turned. */
 	const bookcase = (x: number, z: number, ry: number, w: number) =>
 		b.at(x, FLOOR, z, ry, () => {
-			shelves(w, 0);
-			// The lowest shelf on the outside is hidden by the wall.
-			b.at(0, 0, 0, Math.PI, () => shelves(w, 1));
+			shelves(w);
+			b.at(0, 0, 0, Math.PI, () => shelves(w));
 		});
 	const pile = (x: number, y: number, z: number, n: number) => {
 		for (let i = 0; i < n; i++) {

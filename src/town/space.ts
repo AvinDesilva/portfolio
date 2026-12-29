@@ -19,7 +19,7 @@ import { Batch } from './kit';
 import { freeOn, globe } from './land';
 
 /** Where the hero's rocket lands: a small moon in front of the planets. */
-const moonAt = new Vector3(4.6, -13.4, 9.6);
+const moonAt = new Vector3(-1.3, -15.2, 8);
 const MOON = 2.3;
 
 /** The ground of both planets, in one draw. What stands on them is bent around it. */
