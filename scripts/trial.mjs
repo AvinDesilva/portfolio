@@ -534,7 +534,7 @@ try {
 						w.y !== undefined ||
 						p.y > OVER.head ||
 						apart(p, w) > (p.y > OVER.body ? 0.7 : 1.1),
-					`${p.name} is in the way of a walker at ${t.toFixed(1)}`
+					`${p.name} is in the way of a walker at ${t.toFixed(1)}, ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`
 				);
 		for (const item of things) {
 			const at = stages.filter(({ life }) => life.items.includes(item));

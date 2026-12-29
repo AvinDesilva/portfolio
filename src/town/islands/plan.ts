@@ -319,9 +319,9 @@ const library: Plan = {
 		deck: [2.7, 2, 3.7, 2.8],
 		points: {
 			listening: [1.2, 2],
-			story: [3.2, 1.1],
-			byListening: [2, 0.9],
-			southEast: [2.65, 0.85],
+			story: [3.2, 1.02],
+			byListening: [2, 1.02],
+			southEast: [2.65, 1.0],
 			storyWest: [1.1, 0.9]
 		},
 		ways: [

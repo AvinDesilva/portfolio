@@ -1235,11 +1235,24 @@ section h2 + p {
 	overflow: hidden auto;
 	scrollbar-width: none;
 }
-#planets {
+.live #planets {
 	height: 100svh;
 }
+/* On the plain page the name, the line under it and the picture stand above the lists. */
 #hero {
+	max-width: 60rem;
+	padding: clamp(16px, 3vw, 36px);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 24px 48px;
+}
+html:not(.live) :is(#launch, #home) {
 	display: none;
+}
+html:not(.live) .porthole {
+	width: 200px;
+	justify-self: start;
 }
 .live #hero {
 	opacity: 1;

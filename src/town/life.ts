@@ -50,7 +50,7 @@ const ROAM = 75;
 /** Longest that someone stands beside the rocket before it can get in. */
 const WAITS = 2.5;
 /** How likely it is that someone goes there next, and how much more for each one who is here too many, and with something to take along. */
-const ROAMS = { usual: 0.3, each: 0.15, item: 0.3 };
+const ROAMS = { usual: 0.3, each: 0.15, item: 0.3, lent: 0.7 };
 /** Seconds after which a visitor stops waiting for a spot. */
 const PATIENCE = 10;
 /** Seconds that someone stands between others who are in the way before they make room. */
@@ -76,6 +76,8 @@ const CARRIED: Size = [-0.25, 0.05, 0.42];
 const AT_CHEST: Size = [-0.26, 0.42, 0.36];
 /** Corners sharper than this are not walked round. */
 const SHARP = 2;
+/** From here on it is turning back. */
+const BACK = 2.45;
 /** The corners of a way are rounded from this far. */
 const ROUND = 0.32;
 /** How far back and ahead on its way a monkey looks to see which way to face. */
@@ -1453,7 +1455,7 @@ export class Life {
 		).length;
 		return (
 			ROAMS.usual +
-			(this.lent(here) || this.ready(here) ? ROAMS.item : 0) +
+			(this.lent(here) ? ROAMS.lent : this.ready(here) ? ROAMS.item : 0) +
 			ROAMS.each * (living - this.home)
 		);
 	}
@@ -1769,7 +1771,7 @@ export class Life {
 		for (let i = 2; i < way.length; i++) {
 			const [p, q, r] = way.slice(i - 2);
 			const turn = bearing(q, r) - came(p, q);
-			if (Math.abs(wrap(turn)) > SHARP) return null;
+			if (Math.abs(wrap(turn)) > BACK) return null;
 		}
 		const most = far ? 2 : 1.3;
 		return length(way) < this.long(from, to) * most + 0.3 ? way : null;
@@ -1818,7 +1820,7 @@ export class Life {
 		const start = now + notice(one) + HOP;
 		const long = this.long(`:${job.door}`, `:${GATE}`);
 		const waits = nextRide(port, SEAT, start + long / SPEED).boards - start - long / SPEED;
-		if (waits > WAITS + 4) return null;
+		if (waits > WAITS + 4 + long * 0.35) return null;
 		const here = this.way(one, `:${job.door}`, `:${GATE}`, true);
 		const there = here && life.way(one, `:${GATE}`, `:${spot.job.door}`, true);
 		if (!there) return null;

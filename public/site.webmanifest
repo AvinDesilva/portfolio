@@ -1,6 +1,6 @@
 {
-	"name": "Avin's islands",
-	"short_name": "Avin's islands",
+	"name": "Avin's planets",
+	"short_name": "Avin's planets",
 	"start_url": "./",
 	"icons": [
 		{ "src": "./android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
