@@ -14,7 +14,7 @@ import {
 	palm,
 	treeFern
 } from './plants';
-import { anywhere, clear, offPath, paths, type Site } from './sites';
+import { anywhere, clear, offPath, paths, type Laid } from './sites';
 
 /** A flat strip along a line on the flat maps, `y` above the ground. */
 function strip(b: Batch, line: Flat[], wide: number, y: number, color: string) {
@@ -40,33 +40,51 @@ function strip(b: Batch, line: Flat[], wide: number, y: number, color: string) {
 	}
 }
 
+type Tree = 'palm' | 'round' | 'banana' | 'treeFern' | 'flame' | 'bamboo' | 'tiers';
+/** How the trees of a planet stand together. */
+export interface Woods {
+	/** The kinds that grow in each grove, how wide a grove is from its middle, and how many trees there are in all. */
+	groves: Tree[][];
+	wide: number;
+	trees: number;
+}
+
 /**
  * Whatever grows on a planet: paths where monkeys walk, and plants, stones and tufts wherever nothing else stands,
  * all the way round.
  */
-export function wild(b: Batch, glow: Batch, plan: Record<string, Site>, seed: number) {
+export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: Woods) {
 	const rand = seeded(seed);
-	for (const { line, wide } of paths()) {
+	for (const { line, wide } of paths(planet)) {
 		strip(b, line, wide + 0.24, 0.022, ink.earth);
 		strip(b, line, wide, 0.034, ink.sand);
 	}
-	const free = freeOn(plan);
+	const free = freeOn(planet);
 	const placed: Flat[] = [];
-	for (let tries = 0; tries < 1500 && placed.length < 24; tries++) {
+	const { groves, wide, trees } = woods;
+	const kinds = {
+		palm: (x: number, z: number) => palm(b, x, z, 1.7 + rand() * 0.9, rand),
+		round: (x: number, z: number) => canopy(b, x, z, 0.65, rand, 0, 'round'),
+		banana: (x: number, z: number) => banana(b, x, z, 0.9, rand),
+		treeFern: (x: number, z: number) => treeFern(b, x, z, 0.9 + rand() * 0.4, rand),
+		flame: (x: number, z: number) => flameTree(b, x, z, 0.62, rand),
+		bamboo: (x: number, z: number) => bamboo(b, x, z, 1.7 + rand() * 0.4, rand),
+		tiers: (x: number, z: number) => canopy(b, x, z, 0.65, rand, 0, 'tiers')
+	};
+	// Each grove has a middle and kinds of its own, far from the others. The rest stands alone.
+	const middles: Flat[] = [];
+	for (let tries = 0; tries < 600 && middles.length < groves.length; tries++) {
 		const p = anywhere(rand);
-		if (!free(p, 0.6) || placed.some((q) => far(p, q) < 1.7)) continue;
-		const { x, z } = p;
-		// Neighbours are of different kinds, and none of them grows the same way twice.
-		const kinds = [
-			() => palm(b, x, z, 1.7 + rand() * 0.9, rand),
-			() => canopy(b, x, z, 0.65, rand, 0, 'round'),
-			() => banana(b, x, z, 0.9, rand),
-			() => treeFern(b, x, z, 0.9 + rand() * 0.4, rand),
-			() => flameTree(b, x, z, 0.62, rand),
-			() => bamboo(b, x, z, 1.7 + rand() * 0.4, rand),
-			() => canopy(b, x, z, 0.65, rand, 0, 'tiers')
-		];
-		kinds[placed.length % kinds.length]();
+		if (free(p, 0.7) && middles.every((q) => far(p, q) > 6 - tries / 150)) middles.push(p);
+	}
+	for (let tries = 0; tries < 2500 && placed.length < trees; tries++) {
+		const p = anywhere(rand);
+		const near = middles.findIndex((q) => far(p, q) < wide);
+		if (near < 0 && placed.length % 4) continue;
+		if (!free(p, 0.6) || !clear([planet.sites.tree], p, 1.6)) continue;
+		if (placed.some((q) => far(p, q) < (near < 0 ? 2 : 1.35))) continue;
+		const mix = groves[near < 0 ? placed.length % groves.length : near];
+		kinds[mix[placed.length % mix.length]](p.x, p.z);
 		placed.push(p);
 	}
 	for (let i = 0, n = 0; i < 900 && n < 42; i++) {
@@ -84,7 +102,7 @@ export function wild(b: Batch, glow: Batch, plan: Record<string, Site>, seed: nu
 	}
 	for (let i = 0; i < 420; i++) {
 		const p = anywhere(rand);
-		if (!free(p, 0.1)) continue;
+		if (!free(p, 0.3)) continue;
 		b.cyl(0, 0.035, 0.12 + rand() * 0.16, i % 3 ? ink.grassDark : ink.grassLight, p.x, 0, p.z, 3, [
 			rand() * 0.5 - 0.25,
 			0,
@@ -147,5 +165,5 @@ export function globe(
 }
 
 /** Whether nothing stands and nobody walks around here on a planet. */
-export const freeOn = (plan: Record<string, Site>) => (p: Flat, room: number) =>
-	offPath(p) > room && clear(Object.values(plan), p, room);
+export const freeOn = (planet: Laid) => (p: Flat, room: number) =>
+	offPath(planet, p) > room && clear(Object.values(planet.sites), p, room);

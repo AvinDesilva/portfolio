@@ -15,7 +15,7 @@ import {
 } from '../furniture';
 import { Object3D, Vector3 } from 'three';
 import { ink, seeded, type Batch } from '../kit';
-import { buggy, deck, dish, flag, launchpad, panels } from '../decor';
+import { buggy, deck, dish, flag, launchpad, panels, plot } from '../decor';
 import { wild } from '../land';
 import { Item } from '../items';
 import { Life } from '../life';
@@ -31,7 +31,8 @@ import { bookTool, Spot, Tool } from '../spots';
 import type { Island } from '.';
 
 const at = places.workshop;
-const plan = plans.workshop;
+const planet = plans.workshop;
+const plan = planet.sites;
 
 /** The big tree with its deck, and the end of the bough that a monkey swings from. */
 const lookoutTree = { x: 5.2, z: -6.4 };
@@ -66,8 +67,13 @@ function cart(b: Batch, x: number, z: number, ry: number) {
 /** Everything out on the ground. */
 function landscape(b: Batch, glow: Batch) {
 	const on = (id: keyof typeof plan, make: () => void) => build(plan[id], [b, glow], null, make);
-	wild(b, glow, plan, 6);
+	wild(b, glow, planet, 7, {
+		groves: [['palm', 'flame'], ['tiers', 'flame'], ['palm', 'banana'], ['tiers']],
+		wide: 3,
+		trees: 22
+	});
 	on('pad', () => launchpad(b, glow));
+	for (const id of ['plot1', 'plot2', 'plot3'] as const) on(id, () => plot(b, glow, id));
 	on('tree', () => greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), seeded(6)));
 	on('cart', () => cart(b, 3.1, 6.2, 1.65));
 	on('logs', () => {
@@ -103,7 +109,7 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	for (const site of Object.values(plan))
 		if (site.deck)
 			build(site, [b, glow], null, () =>
-				deck(b, glow, site.deck!, boards, ink.woodTop, Math.sign(site.at[1]))
+				deck(b, glow, site.deck!, boards, ink.woodTop, site.base === Math.PI ? 1 : -1)
 			);
 	const wz = -3.75;
 	const wx = -4.75;
@@ -979,7 +985,7 @@ function outdoors(crew: Troop, life: Life) {
 			act(who, t) {
 				// Looks through the spyglass, now here and now there, and lowers it to look with its own eyes
 				const up = spell(t, 11, 7.5);
-				who.root.rotation.y = 0.7 + Math.sin(t * 0.4) * 0.35;
+				who.root.rotation.y += Math.sin(t * 0.4) * 0.35;
 				who.grab(1, 0.12 + (1 - up) * 0.12, 0.62 - (1 - up) * 0.5, 0.49);
 				who.level(1);
 				who.grab(0, -0.3, -0.02, 0.24);
@@ -1026,7 +1032,7 @@ function outdoors(crew: Troop, life: Life) {
 	};
 }
 
-const trail = trailOf(plan);
+const trail = trailOf(planet);
 
 export const workshop: Island = {
 	id: 'workshop',

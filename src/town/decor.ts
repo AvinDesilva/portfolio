@@ -259,3 +259,90 @@ export function pond(b: Batch, x: number, z: number, r: number, rand: () => numb
 		if (s > 0.2) b.cyl(0.09, 0.02, 0.1, '#ff9fc4', x + dx, 0.06, z + dz, 6);
 	}
 }
+
+/** Ground that is kept for something new: a fence with stripes, and a box of material inside. No two look the same. */
+export function plot(b: Batch, glow: Batch, id: 'plot1' | 'plot2' | 'plot3') {
+	const kind = Number(id.slice(4));
+	const [w, d] = [2.9, 2.2];
+	b.box(w, 0.05, d, ink.earth, 0, 0, 0);
+	b.box(w - 0.5, 0.02, d - 0.5, ink.sand, 0, 0.05, 0);
+	// Stripes all around, with a gap at the front
+	for (const [x, z, long, turn] of [
+		[0, -d / 2, w, 0],
+		[-w / 2, 0, d, Math.PI / 2],
+		[w / 2, 0, d, Math.PI / 2],
+		[-w / 2 + 0.45, d / 2, 0.9, 0],
+		[w / 2 - 0.45, d / 2, 0.9, 0]
+	])
+		b.at(x, 0, z, turn, () => {
+			for (const s of [-1, 1]) b.box(0.09, 0.62, 0.09, ink.woodDark, (s * long) / 2, 0, 0);
+			const n = Math.round(long / 0.3);
+			for (let i = 0; i < n; i++)
+				b.box(
+					long / n,
+					0.16,
+					0.05,
+					i % 2 ? PALE : ink.orange,
+					((i + 0.5) / n - 0.5) * long,
+					0.4,
+					0
+				);
+		});
+	for (const s of [-1, 1]) glow.ball(0.09, '#ffb347', (s * w) / 2, 0.7, d / 2, 1);
+	// The sign: a hammer on yellow
+	b.box(0.07, 0.95, 0.07, ink.woodDark, w / 2 - 0.35, 0, -d / 2 + 0.1);
+	b.box(0.75, 0.5, 0.06, ink.gold, w / 2 - 0.35, 0.85, -d / 2 + 0.12);
+	b.box(0.07, 0.3, 0.03, ink.dark, w / 2 - 0.35, 0.93, -d / 2 + 0.16);
+	b.box(0.3, 0.11, 0.03, ink.dark, w / 2 - 0.35, 1.16, -d / 2 + 0.16);
+	const cone = (x: number, z: number) => {
+		b.box(0.3, 0.04, 0.3, RED, x, 0.05, z);
+		b.cyl(0.03, 0.12, 0.38, RED, x, 0.08, z, 7);
+		b.cyl(0.075, 0.095, 0.09, PALE, x, 0.2, z, 7);
+	};
+	const box = (x: number, y: number, z: number, size: number, turn: number) =>
+		b.at(x, y, z, turn, () => {
+			b.box(size, size * 0.8, size, ink.woodTop, 0, 0, 0);
+			for (const s of [-1, 1]) {
+				b.box(size + 0.05, 0.08, size + 0.05, ink.woodDark, 0, s < 0 ? 0 : size * 0.72, 0);
+				b.box(0.1, size * 0.8, size + 0.04, ink.gold, (s * size) / 3.4, 0, 0);
+			}
+		});
+	if (kind === 1) {
+		// The first corner of a wall, and stones for the rest
+		box(-0.75, 0.07, -0.35, 0.75, 0.2);
+		box(-0.7, 0.68, -0.38, 0.48, 0.7);
+		for (let i = 0; i < 7; i++)
+			b.box(
+				0.36,
+				0.17,
+				0.2,
+				i % 2 ? RED : ink.orange,
+				0.15 + (i % 4) * 0.38 - (i > 3 ? -0.18 : 0),
+				0.07 + (i > 3 ? 0.18 : 0),
+				0.2
+			);
+		cone(0.2, 0.75);
+	} else if (kind === 2) {
+		// A frame that waits for its walls
+		for (const x of [-0.85, 0.35])
+			for (const z of [-0.6, 0.35]) b.box(0.1, 1.25, 0.1, ink.woodLight, x, 0.05, z);
+		for (const z of [-0.6, 0.35]) b.box(1.35, 0.1, 0.1, ink.woodTop, -0.25, 1.28, z);
+		b.rod([-0.85, 0.1, -0.6], [0.35, 1.2, -0.6], 0.04, ink.woodTop, 4);
+		box(0.85, 0.07, 0.3, 0.55, -0.3);
+		cone(-0.75, 0.8);
+	} else {
+		// Sand, pipes and one big box
+		b.cyl(0, 0.6, 0.55, ink.sandLight, -0.7, 0.05, -0.2, 7);
+		b.rod([-0.45, 0.45, 0.1], [-0.2, 1.1, 0.3], 0.025, ink.woodTop, 4);
+		for (let i = 0; i < 3; i++)
+			b.rod(
+				[0.05, 0.17 + (i > 1 ? 0.2 : 0), -0.7 + (i % 2) * 0.24 + (i > 1 ? 0.12 : 0)],
+				[1, 0.17 + (i > 1 ? 0.2 : 0), -0.7 + (i % 2) * 0.24 + (i > 1 ? 0.12 : 0)],
+				0.11,
+				ink.steelLight,
+				7
+			);
+		box(0.55, 0.07, 0.3, 0.7, 0.35);
+		cone(-0.45, 0.8);
+	}
+}
