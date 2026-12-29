@@ -13,7 +13,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ballDepth } from './bend';
 import { smooth } from './ease';
-import { along, hearts, homes, places, R, SPACE } from './globe';
+import { shines } from './glow';
+import { along, hearts, homes, places, R, SPACE, star } from './globe';
 import { plans } from './islands/plan';
 import { Batch } from './kit';
 import { globe } from './land';
@@ -21,6 +22,7 @@ import { craters, CUTS, noise, reliefOf } from './relief';
 
 /** The hero's rocket lands on a small moon that circles the workshop. */
 const MOON = 2.3;
+const STAR = 1.9;
 /** Seconds for one round, and how far it is from the workshop's middle. */
 const MONTH = 84;
 const ORBIT = 13.6;
@@ -76,6 +78,21 @@ export function moon(material: Material) {
 	};
 }
 
+/** The star that the planets go around: a rough ball of a few bright faces that slowly turns. */
+export function sunball(material: Material) {
+	const flat = () => ({ land: 0, dip: 0 });
+	const mesh = new Mesh(globe(STAR, 2, 2, ['#ffffff', '#ffc79c', '#ffffff'], flat), material);
+	mesh.frustumCulled = false;
+	return {
+		mesh,
+		move(t: number) {
+			mesh.position.copy(star).z += SPACE;
+			mesh.rotation.set(t * 0.05, t * 0.13, 0);
+			mesh.scale.setScalar(1 + Math.sin(t * 0.9) * 0.025);
+		}
+	};
+}
+
 /** The rocket of the hero. It is drawn over everything else, in pixels of the page. */
 export function createRocket() {
 	const scene = new Scene();
@@ -98,7 +115,8 @@ export function createRocket() {
 		b.cyl(0.2, 0.2, 0.08, '#ffc94a', 0, 0.06, 0.4, 8, [Math.PI / 2, 0, 0]);
 		b.cyl(0.14, 0.14, 0.1, '#58d8ff', 0, 0.06, 0.42, 8, [Math.PI / 2, 0, 0]);
 	});
-	const body = b.build(new MeshLambertMaterial({ vertexColors: true, flatShading: true }), false);
+	const paint = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+	const body = b.build(shines(paint), false);
 	const f = new Batch();
 	f.cyl(0.24, 0, 1, '#ff8a2a', 0, -1, 0, 6);
 	f.cyl(0.13, 0, 0.6, '#fff2a8', 0, -0.6, 0.12, 6);
@@ -107,7 +125,7 @@ export function createRocket() {
 		emissive: '#ff9a3a',
 		emissiveIntensity: 0.8
 	});
-	const flame = f.build(flameMaterial, false);
+	const flame = f.build(shines(flameMaterial, 1), false);
 	flame.position.y = -1.05;
 	const ship = new Group();
 	ship.add(body, flame);

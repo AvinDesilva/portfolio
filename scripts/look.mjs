@@ -10,6 +10,7 @@ const COLOURS = 200;
 const OWN = {
 	'bend.ts': 1,
 	'crowd.ts': 4,
+	'glow.ts': 1,
 	'index.ts': 1,
 	'relief.ts': 1,
 	'rider.ts': 5,

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 
 /**
  * Every planet is drawn round, but thought of as flat: whoever lives there works, walks and looks around on three flat
@@ -31,32 +31,90 @@ export const places = {
 	workshop: new Vector3(-APART, 0, 0),
 	library: new Vector3(APART, 0, 0)
 };
-/** Where the middle of each planet is as long as the view isn't turned. */
+/** Where the middle of each planet is in the picture of the shadows, which never moves. */
 export const LEVEL = -7.6;
 export const homes = {
 	workshop: new Vector3(-12.2, LEVEL, 1),
 	library: new Vector3(12.2, LEVEL, -1)
 };
+/** From here they would be side by side. */
+export const LEVELLED = -Math.PI / 4 - Math.atan2(-homes.library.z, homes.library.x);
 /** Where it is right now. */
 export const hearts = { workshop: homes.workshop.clone(), library: homes.library.clone() };
-/** How far the planets have gone round with the view. */
+/** How far the planets have gone round with the view and around the star. */
 let spin = 0;
 /** Turns something that is up in space along with the planets. */
 export function along(p: Vector3) {
 	const [c, s] = [Math.cos(spin), Math.sin(spin)];
 	return p.set(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
 }
+
+/** The star that both planets go around. It is in the middle between them. */
+export const star = new Vector3(0, LEVEL, 0);
+/** How far each planet is from it. */
+const YEAR = 12.24;
+/** The way around the star, as it looks on the screen. */
+export interface Orbit {
+	/** How far around the planets are. At 0 they are side by side, with the workshop on the left. */
+	round: number;
+	/** How far they go to the sides, and up and down, so that the one in front never covers the other. */
+	wide: number;
+	high: number;
+	/** How much higher the workshop is than the middle all the time, and the library lower. */
+	apart: number;
+}
 /**
- * Puts the planets in their places. When the view turns, they go round with it, so each spins where it is on the screen
- * and never hides behind the other. The workshop floats higher than the library by `apart`, and both `up` higher.
+ * Where a planet is, seen from the star: to the right on the screen, up in the world, and away from you. Its height
+ * makes up for the tilt of the view, so the way around looks the same from everywhere.
  */
-export function pose(turn: number, apart = 0, up = 0) {
-	spin = turn;
-	for (const [id, side] of [
-		['workshop', 1],
-		['library', -1]
-	] as const)
-		along(hearts[id].copy(homes[id])).y += (side * apart) / 2 + up;
+export function seat(id: keyof typeof homes, orbit: Orbit, tilt: number, to = new Vector3()) {
+	const side = id === 'workshop' ? 1 : -1;
+	const [c, s] = [Math.cos(orbit.round), Math.sin(orbit.round)];
+	const away = side * s * YEAR;
+	const up = side * (orbit.apart + s * orbit.high);
+	return to.set(-side * c * orbit.wide, (up - away * Math.sin(tilt)) / Math.cos(tilt), away);
+}
+/** Turns a place that is measured like that into one in the world, for a view turned this far. */
+export function facing(turn: number, p: Vector3) {
+	const a = FACE + turn;
+	const [c, s] = [Math.cos(a), Math.sin(a)];
+	return p.set(p.x * c - p.z * s, p.y, -p.x * s - p.z * c);
+}
+
+/** The way from each planet to the light of the star, and what the shadows were last drawn for. */
+export const sunways = { workshop: new Vector3(0, 1, 0), library: new Vector3(0, 1, 0) };
+export const turned = { workshop: new Matrix3(), library: new Matrix3() };
+/** Where the light comes from in the picture of the shadows. Each planet is turned towards it there. */
+export const SUN = new Vector3(-11, 24, 14).normalize();
+const was = { workshop: new Vector3(), library: new Vector3() };
+const [q, m] = [new Quaternion(), new Matrix4()];
+/** Puts the shadows where the star casts them now, if they have moved by more than `step`. Then they have to be drawn. */
+export function shade(step: number) {
+	const ids = ['workshop', 'library'] as const;
+	if (ids.every((id) => was[id].angleTo(sunways[id]) < step && was[id].lengthSq())) return false;
+	for (const id of ids) {
+		was[id].copy(sunways[id]);
+		turned[id].setFromMatrix4(m.makeRotationFromQuaternion(q.setFromUnitVectors(sunways[id], SUN)));
+	}
+	return true;
+}
+
+/**
+ * Puts the planets in their places around the star. Each also spins there when the view turns. `up` is how much higher
+ * all of it is while it rises.
+ */
+export function pose(turn: number, tilt: number, orbit: Orbit, up = 0) {
+	spin = turn - LEVELLED - orbit.round;
+	star.set(0, LEVEL + up, 0);
+	for (const id of ['workshop', 'library'] as const) {
+		facing(turn, seat(id, orbit, tilt, hearts[id])).add(star);
+		// The light comes a little from above and from your side too, or half of each planet would never be seen
+		const way = sunways[id].subVectors(star, hearts[id]).setY(0).normalize();
+		way.x += Math.sin(FACE + turn) * 0.12;
+		way.z += Math.cos(FACE + turn) * 0.12;
+		way.y = 0.42;
+		way.normalize();
+	}
 }
 
 /** A place on a flat map, seen from the middle of its planet's map or from that of the world. */

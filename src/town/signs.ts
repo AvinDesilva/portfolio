@@ -12,6 +12,7 @@ import {
 } from 'three';
 import type { Port } from './ferry';
 import { hearts, R, SPACE } from './globe';
+import { keeps } from './glow';
 import { Batch, ink, LIT } from './kit';
 
 const WIDE = 5.2;
@@ -46,7 +47,7 @@ function painted(name: string, ready: () => void) {
 		write();
 		ready();
 	});
-	return new MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+	return keeps(new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
 }
 
 /**
@@ -57,7 +58,7 @@ export function sign(
 	id: Port,
 	name: string,
 	paint: string,
-	looks: { space: Material; glow: Material },
+	looks: { board: Material; glow: Material },
 	ready: () => void
 ) {
 	const b = new Batch();
@@ -94,7 +95,7 @@ export function sign(
 	}
 	const words = new Mesh(new PlaneGeometry(4.6, 1.15), painted(name, ready));
 	words.frustumCulled = false;
-	const wood = b.build(looks.space, false);
+	const wood = b.build(looks.board, false);
 	const lamps = shine.build(looks.glow, false);
 	const board = new Group();
 	board.add(wood, lamps);

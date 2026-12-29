@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { Troop } from '../crowd';
 import type { Port } from '../ferry';
-import { homes, LEVEL, R } from '../globe';
+import { R } from '../globe';
 import type { Batch } from '../kit';
 import { Life } from '../life';
 import type { Site } from '../sites';
@@ -13,16 +13,20 @@ type Spot = [x: number, y: number, z: number];
 
 /** What the camera fits on screen: a point to centre on, and how much width and height to show. */
 export interface View {
-	/** The point in the middle, before the view is turned. The planets go round with the view. */
+	/** The planet it is centred on. Without one that is the star. */
+	on?: Port;
+	/** The point in the middle, seen from there. */
 	at: Vector3;
 	w: number;
 	h: number;
+	/** The height to show while one planet is in front of the star and the other behind it. */
+	over: number;
 	/** Which side of every planet faces you: 0 for its front. */
 	turn: number;
-	/** From which side you look at the planets together. It moves them over the screen, but doesn't turn them. */
-	from: number;
-	/** How much higher the workshop floats than the library. */
+	/** How the planets go around the star, see `Orbit` in globe.ts. */
 	apart: number;
+	wide: number;
+	high: number;
 }
 
 /** The meshes an island is made of. Everything put in them is merged, so it costs no extra draws. */
@@ -70,51 +74,61 @@ export function neighbours(troops: Troop[]) {
 	Life.join(Object.fromEntries(lives) as Record<Port, Life>);
 }
 
-/** From here the planets are side by side, at the same height. */
-const LEVELLED = -Math.PI / 4 - Math.atan2(-homes.library.z, homes.library.x);
-const middle = (x = 0, y = 0, z = 0) => new Vector3(x, LEVEL + y, z);
+const middle = (y = 0) => new Vector3(0, y, 0);
+/** How far to the sides and up and down the planets go around the star on a wide screen. */
+const WIDE = { wide: 12.2, high: 10.4 };
 
-/** The view of all planets together, and the one for a phone held upright. Widen both for a new planet. */
+/**
+ * The view of all planets together, and the one for a phone held upright. Widen both for a new planet. When one is in
+ * front of the star, the other shows above it, so the picture has to be as high as `over` says.
+ */
 export const overview: View = {
-	at: middle(0, 0.6),
+	at: middle(0.6),
 	w: 49,
 	h: 33,
+	over: 45,
 	turn: 0,
-	from: LEVELLED + 0.25,
-	apart: 3
+	apart: 1.4,
+	...WIDE
 };
-// On a phone they are stacked instead of floating side by side.
+// On a phone one planet stays above the other, and they go around the star in a narrow curve.
 export const upright: View = {
-	at: middle(0, -0.3),
+	at: middle(-0.3),
 	w: 26.8,
 	h: 44,
+	over: 44,
 	turn: 0,
-	from: 0.35,
-	apart: 11
+	apart: 9.6,
+	wide: 4.2,
+	high: 0
 };
 /** The same for a tall phone, where one planet floats higher. */
-export const tall: View = { ...upright, h: 49, apart: 15 };
+export const tall: View = { ...upright, h: 49, over: 49, apart: 11.4 };
 /** The inside screen of a folding phone: the workshop on the left and the library on the right. */
-export const opened: View = { at: middle(0, 0), w: 45.6, h: 30, turn: 0, from: LEVELLED, apart: 0 };
+export const opened: View = { at: middle(), w: 45.6, h: 30, over: 44, turn: 0, apart: 0, ...WIDE };
 /** Its front screen: only the library, as large as on the inside, so opening the phone reveals the workshop beside it. */
 export const front: View = {
-	at: homes.library.clone().setY(LEVEL + 0.4),
+	on: 'library',
+	at: middle(0.4),
 	w: 21,
 	h: 23,
+	over: 23,
 	turn: 0,
-	from: LEVELLED,
-	apart: 0
+	apart: 0,
+	...WIDE
 };
 /** The front screen held sideways. */
-export const frontWide: View = { ...front, w: 28, h: 21 };
+export const frontWide: View = { ...front, w: 28, h: 21, over: 21 };
 /** The view of all planets from straight aside. */
 export const level: View = { ...opened, w: 45.6, h: 29 };
 /** The view of one planet, by its id. */
 export const viewOf = (id: Port): View => ({
-	at: homes[id].clone().setY(LEVEL + 0.5),
+	on: id,
+	at: middle(0.5),
 	w: 2 * (R + 3),
 	h: 2 * (R + 2.6),
+	over: 2 * (R + 2.6),
 	turn: 0,
-	from: LEVELLED,
-	apart: 0
+	apart: 0,
+	...WIDE
 });

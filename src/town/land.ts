@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Vector3 } from 'three';
-import { far, type Flat } from './globe';
-import { ink, seeded, type Batch } from './kit';
+import { far, lap, type Flat } from './globe';
+import { ink, LIT, seeded, type Batch } from './kit';
 import {
 	bamboo,
 	banana,
@@ -15,7 +15,7 @@ import {
 	treeFern
 } from './plants';
 import { landAt } from './relief';
-import { anywhere, clear, offPath, type Laid } from './sites';
+import { anywhere, clear, offPath, STEP, TURNS, type Laid } from './sites';
 
 type Tree = 'palm' | 'round' | 'banana' | 'treeFern' | 'flame' | 'bamboo' | 'tiers';
 /** How the trees of a planet stand together. */
@@ -97,6 +97,19 @@ export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: W
 		});
 		placed.push(p);
 		n++;
+	}
+	// A paper lantern floats just above every place that `looks.ts` lets the light of a lamp come from
+	const lamps: [x: number, y: number, z: number][] = [
+		[0, 3, -100],
+		[0, 3, 100]
+	];
+	for (let i = 0; i < TURNS; i++) lamps.push([lap(i * STEP), 2.6, i % 2 ? 2.9 : -2.9]);
+	// Except where rockets and the pelican come down, which have lights of their own
+	const down = [planet.sites.pad, planet.sites.pier].filter(Boolean);
+	for (const [x, y, z] of lamps) {
+		if (!clear(down, { x, z }, 0.4)) continue;
+		glow.ball(0.17, LIT, x, y + 0.5, z, 1);
+		for (const s of [-1, 1]) b.cyl(0.08, 0.08, 0.05, ink.woodDark, x, y + s * 0.17 + 0.475, z, 6);
 	}
 	// Grass everywhere
 	for (let i = 0; i < 640; i++) {

@@ -13,6 +13,7 @@ import {
 } from 'three';
 import { Batch, ink } from './kit';
 import { Creature, Crowd, Troop } from './crowd';
+import { keeps, shines } from './glow';
 import { Monkey } from './monkey';
 import { smooth } from './ease';
 
@@ -139,7 +140,7 @@ export function createRider() {
 
 	const ball = new Group();
 	const dice = [die(ink.paper, ink.dark), die(ink.red, ink.paper)].map((b, i) => {
-		const mesh = b.build(new MeshLambertMaterial({ vertexColors: true }), false);
+		const mesh = b.build(shines(new MeshLambertMaterial({ vertexColors: true })), false);
 		mesh.scale.setScalar(i ? 0.33 : 0.38);
 		ball.add(mesh);
 		return {
@@ -161,19 +162,33 @@ export function createRider() {
 			gl_FragColor.a = 0.05 + 0.5 * pow(1.0 - abs(normal.z), 2.5);`
 		);
 	};
-	const glass = new Mesh(new SphereGeometry(0.58, 40, 28), clear);
+	const glass = new Mesh(new SphereGeometry(0.58, 40, 28), keeps(clear));
 	const shine = new Mesh(
 		new SphereGeometry(0.075, 12, 8),
-		new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false })
+		keeps(
+			new MeshBasicMaterial({
+				color: '#ffffff',
+				transparent: true,
+				opacity: 0.35,
+				depthWrite: false
+			})
+		)
 	);
 	// Up and to the left, as the camera sees it
 	shine.position.set(0.05, 0.4, 0.42);
 	const aura = new Mesh(
 		new SphereGeometry(0.66, 20, 14),
-		new MeshBasicMaterial({ color: '#8df0ff', transparent: true, opacity: 0.03, depthWrite: false })
+		keeps(
+			new MeshBasicMaterial({
+				color: '#8df0ff',
+				transparent: true,
+				opacity: 0.03,
+				depthWrite: false
+			})
+		)
 	);
 	ball.add(glass, shine, aura);
-	scene.add(ball, crowd.build(new MeshLambertMaterial()));
+	scene.add(ball, crowd.build(shines(new MeshLambertMaterial())));
 	crowd.rise(() => 1);
 
 	let toss = 1;

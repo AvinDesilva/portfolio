@@ -1,4 +1,5 @@
 import { R } from './globe';
+import { keeps, shines } from './glow';
 import { put, type Site } from './sites';
 import {
 	BoxGeometry,
@@ -350,19 +351,21 @@ export class Crowd {
 	/** `spark` is for small things that shine, and `skin` for what brings its own colours. */
 	build(
 		material: Material,
-		spark: Material = new MeshBasicMaterial(),
-		skin: Material = new MeshBasicMaterial({ vertexColors: true }),
-		helmet: Material = new MeshBasicMaterial({
-			color: '#bfefff',
-			transparent: true,
-			opacity: 0.18,
-			depthWrite: false
-		}),
+		spark: Material = shines(new MeshBasicMaterial()),
+		skin: Material = shines(new MeshBasicMaterial({ vertexColors: true })),
+		helmet: Material = keeps(
+			new MeshBasicMaterial({
+				color: '#bfefff',
+				transparent: true,
+				opacity: 0.18,
+				depthWrite: false
+			})
+		),
 		shade?: Material
 	) {
 		const out = new Group();
 		const special: Partial<Record<Part, Material>> = {
-			shade: new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false }),
+			shade: keeps(new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false })),
 			...(shade && { shade }),
 			spark,
 			helmet

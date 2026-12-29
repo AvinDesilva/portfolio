@@ -60,17 +60,13 @@ export function backdrop(tint: Color) {
 					float n = wave(q * 1.9) * 0.25 + 0.5;
 					vec3 air = mix(vec3(0.012, 0.012, 0.075), vec3(0.045, 0.02, 0.15), smoothstep(0.55, 1.0, n));
 					air = mix(air, vec3(0.01, 0.06, 0.15), smoothstep(0.5, 0.0, n) * 0.5);
-					air = mix(air, tint, 0.3);
-					vec2 px = mod(gl_FragCoord.xy, 2.0); px = floor(px);
-					float b = (mod(px.x * 2.0 + px.y * 3.0, 4.0) + 0.5) / 4.0;
-					air = floor(sqrt(air) * 22.0 + b) / 22.0; air *= air;
+					air = mix(air, tint, 0.3) * 0.42;
 					float far = dots(p + vec2(floor(turn * 40.0 * 29.0), floor(fall * 0.25)), 29.0, 40.0, 0.45);
 					float near = dots(p + vec2(floor(turn * 60.0 * 53.0), floor(fall * 0.5)), 53.0, 60.0, 0.4);
 					air += (vec3(0.5, 0.6, 0.9) * far * 0.6 + vec3(0.9, 0.95, 1.0) * near) * stars;
 					float f = fat(p + vec2(floor(turn * 20.0 * 120.0), floor(fall * 0.8)), 120.0, 20.0);
 					air = mix(air, vec3(1.0, 0.92, 0.5), f);
-					gl_FragColor = vec4(air, 1.0);
-					#include <colorspace_fragment>
+					gl_FragColor = vec4(air, f * 0.3 + near * stars * 0.25);
 				}`,
 			depthTest: false,
 			depthWrite: false
