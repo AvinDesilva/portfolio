@@ -44,6 +44,7 @@ import { pelican } from './pelican';
 import { pilot } from './pilot';
 import { createRider } from './rider';
 import { Room } from './room';
+import { smooth } from './ease';
 import { shuttle } from './shuttle';
 import { sign } from './signs';
 import { anywhere, FLOOR, put } from './sites';
@@ -119,6 +120,8 @@ const tiltBy = (hand: number) => {
 const UNDER = 0.95;
 /** How far the middle of the view can be moved. */
 const REACH = 24;
+/** How fast the planets spin by themselves, as an angle for each second: once around in two minutes, eastwards. */
+const SPIN = -(Math.PI * 2) / 120;
 /** Seconds until everything stands in its place after the page opens. */
 const RISEN = 4;
 /** From 0 to 1, going a little too far before it settles. */
@@ -350,6 +353,13 @@ export async function createTown(o: Options) {
 	let item: string | null = null;
 	/** The saucer and the signs shrink away while a planet is open, so they never float in front of a close look. */
 	let saucer = 1;
+	/** How far the planets have spun by themselves since they were last shown from the front, and in all. */
+	let drift = 0;
+	let spun = 0;
+	/** How fast they do, from 0 to 1. They stop while someone turns them or looks at a project. */
+	let pace = 1;
+	/** Seconds that the moon has gone on since the rocket landed there, and how big it is. It makes way for a close look. */
+	const month = { t: 0, size: 1 };
 	/** How far the rocket has flown from the hero down to the planets. */
 	let fly = 1;
 	const rocket = createRocket();
@@ -403,7 +413,7 @@ export async function createTown(o: Options) {
 			span: Math.max(size.w / w, size.h / h) / hand.zoom,
 			cx: i.left + w / 2,
 			cy: top + h / 2,
-			turn: (close?.turn ?? view.turn) + hand.turn,
+			turn: (close?.turn ?? view.turn + drift) + hand.turn,
 			from: view.from,
 			apart,
 			// A bench is seen from the front, and the flat view makes no difference to that
@@ -518,6 +528,16 @@ export async function createTown(o: Options) {
 		// While a finger is down the planets follow it exactly.
 		const held = snap || controls.touched || controls.gliding ? 1 : glide;
 		const follow = snap || controls.touched || controls.drifting ? 1 : glide;
+		const rests = item || controls.touched || controls.gliding || controls.drifting;
+		pace = rests ? 0 : Math.min(1, pace + step / 2.5);
+		const by = SPIN * step * smooth(pace);
+		drift += by;
+		spun += by;
+		eye.turn += by;
+		// It waits for the rocket while the planets are out of sight
+		if (fly < 0.02) month.t = 0;
+		else if (fly >= 1) month.t += step;
+		month.size += ((item ? 0 : 1) - month.size) * blend;
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : follow);
@@ -532,21 +552,26 @@ export async function createTown(o: Options) {
 		saucer += ((place ? 0 : 1) - saucer) * blend;
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
-		satellite.turn();
+		satellite.move(month.t, month.size);
 		for (const target of targets) target.position.copy(hearts[target.name as Port]);
 		for (const one of signs) one.turn(camera, saucer);
 		air.uniforms.time.value = clock;
 		crowd.update(clock, clamp(rise - 3, 0, 1), camera);
 		time.value = clock;
-		air.uniforms.turn.value = -eye.turn / (Math.PI * 2);
+		// The stars stay where they are while the planets spin by themselves
+		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2);
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
 		renderer.clear();
 		renderer.render(scene, camera);
-		rocket.place(fly, width, height, clock, camera, eye.span);
-		renderer.clearDepth();
-		renderer.render(rocket.scene, rocket.camera);
+		const deep = rocket.place(fly, width, height, clock, camera, eye.span, month);
+		const gl = renderer.getContext();
+		// Once it stands on the moon, it can go behind the planet with it. Until then it flies in front of everything.
+		if (fly > 0.985) gl.depthRange(clamp(deep - 0.02, 0, 1), clamp(deep - 0.01, 0, 1));
+		else renderer.clearDepth();
+		if (month.size > 0.01 || fly < 0.9) renderer.render(rocket.scene, rocket.camera);
+		gl.depthRange(0, 1);
 		if (cornerBox.size && fly > 0.96) {
 			if (rise < RISEN) beats += step * 0.8;
 			rider.animate(clock + beats, step);
@@ -666,6 +691,7 @@ export async function createTown(o: Options) {
 	/** Undoes what was changed by hand, and comes back the short way round. */
 	const settleView = () => {
 		controls.reset();
+		drift = pace = 0;
 		if (flat) hand.tilt = -TILT;
 		eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
 	};
@@ -765,7 +791,7 @@ export async function createTown(o: Options) {
 		still(at: number, turn = 0, risen = RISEN) {
 			stop();
 			rise = risen;
-			clock = at;
+			clock = month.t = at;
 			hand.turn = turn;
 			renderer.info.autoReset = false;
 			renderer.info.reset();

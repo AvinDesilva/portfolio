@@ -77,8 +77,8 @@ const middle = (x = 0, y = 0, z = 0) => new Vector3(x, LEVEL + y, z);
 /** The view of all planets together, and the one for a phone held upright. Widen both for a new planet. */
 export const overview: View = {
 	at: middle(0, 0.6),
-	w: 46,
-	h: 32,
+	w: 49,
+	h: 33,
 	turn: 0,
 	from: LEVELLED + 0.25,
 	apart: 3
@@ -86,16 +86,16 @@ export const overview: View = {
 // On a phone they are stacked instead of floating side by side.
 export const upright: View = {
 	at: middle(0, -0.3),
-	w: 25.5,
-	h: 42,
+	w: 26.8,
+	h: 44,
 	turn: 0,
 	from: 0.35,
-	apart: 10
+	apart: 11
 };
 /** The same for a tall phone, where one planet floats higher. */
-export const tall: View = { ...upright, h: 47, apart: 14 };
+export const tall: View = { ...upright, h: 49, apart: 15 };
 /** The inside screen of a folding phone: the workshop on the left and the library on the right. */
-export const opened: View = { at: middle(0, 0), w: 43, h: 29, turn: 0, from: LEVELLED, apart: 0 };
+export const opened: View = { at: middle(0, 0), w: 45.6, h: 30, turn: 0, from: LEVELLED, apart: 0 };
 /** Its front screen: only the library, as large as on the inside, so opening the phone reveals the workshop beside it. */
 export const front: View = {
 	at: homes.library.clone().setY(LEVEL + 0.4),
@@ -108,7 +108,7 @@ export const front: View = {
 /** The front screen held sideways. */
 export const frontWide: View = { ...front, w: 28, h: 21 };
 /** The view of all planets from straight aside. */
-export const level: View = { ...opened, w: 43, h: 28 };
+export const level: View = { ...opened, w: 45.6, h: 29 };
 /** The view of one planet, by its id. */
 export const viewOf = (id: Port): View => ({
 	at: homes[id].clone().setY(LEVEL + 0.5),

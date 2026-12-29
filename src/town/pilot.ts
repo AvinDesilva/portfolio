@@ -6,8 +6,8 @@ import { Monkey } from './monkey';
 
 /** Seconds for one round, and how far it goes to the sides, and to the front and back. */
 const LAP = 64;
-const WIDE = 23;
-const DEEP = 15;
+const WIDE = 27;
+const DEEP = 25;
 
 /** A monkey that flies around both planets in a saucer. */
 export function pilot(crew: Troop) {
@@ -39,7 +39,7 @@ export function pilot(crew: Troop) {
 		const a = (t / LAP) * Math.PI * 2 + 2.4;
 		saucer.position.set(
 			Math.cos(a) * WIDE,
-			LEVEL + 5.5 + Math.sin(a * 2) * 3 + Math.sin(t * 0.9) * 0.25,
+			LEVEL + 5.5 - Math.sin(a * 2) * 3 + Math.sin(t * 0.9) * 0.25,
 			Math.sin(a) * DEEP
 		);
 		saucer.rotation.set(

@@ -34,8 +34,8 @@ export const places = {
 /** Where the middle of each planet is as long as the view isn't turned. */
 export const LEVEL = -7.6;
 export const homes = {
-	workshop: new Vector3(-10.9, LEVEL, 0.9),
-	library: new Vector3(10.9, LEVEL, -0.9)
+	workshop: new Vector3(-12.2, LEVEL, 1),
+	library: new Vector3(12.2, LEVEL, -1)
 };
 /** Where it is right now. */
 export const hearts = { workshop: homes.workshop.clone(), library: homes.library.clone() };
