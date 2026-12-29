@@ -587,7 +587,7 @@ class Resident {
 			this.from = null;
 			trip.at(t, now);
 			if (now.ladder) return this.climb(now.ladder);
-			if (now.aboard) return sitAboard(who, now.aboard);
+			if (now.aboard) return sitAboard(who, now.aboard, this.snug);
 			if (trip.ride) who.root.scale.setScalar(who.size);
 			who.stride(now.phase!, this.aside);
 			who.curl(...CARRY);
@@ -1079,14 +1079,14 @@ function narrows(trip: Trip, room: Room, others: Resident[]) {
 		.filter(({ from, to }) => to - from > 2 * ASIDE);
 }
 
-/** Poses someone who gets into the rocket, sits in it or gets out. */
-export function sitAboard(who: Monkey, { x, y, z, facing, sits, leans, size }: Aboard) {
+/** Poses someone who gets into the rocket, sits in it or gets out. `snug` is how far its arms are in outside. */
+export function sitAboard(who: Monkey, { x, y, z, facing, sits, leans, size }: Aboard, snug = 0) {
 	who.stand();
 	const stood = who.stance();
 	who.sit(0);
 	who.ease(stood, sits);
 	who.curl(0.9, -0.2, 0.2);
-	who.tuck(1, 0);
+	who.tuck(snug + (1 - snug) * sits, 0);
 	who.look(0.5 * (1 - sits), 0, 0.7);
 	who.place(x, y, z, facing);
 	who.root.quaternion.premultiply(leans);
