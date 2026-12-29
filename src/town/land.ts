@@ -150,10 +150,10 @@ export function globe(
 			Math.sin(mid.x * 5 + seed) +
 			Math.sin(mid.y * 6 + mid.z * 4) +
 			Math.sin(mid.z * 7 - mid.x * 3);
-		// Darker down in the hollows, and lighter up on the hills
-		const lift = Math.min(1.22, Math.max(0.72, 0.98 + (land / r) * 5));
+		// Darker down in the hollows and lighter up on the hills, in flat steps, so that each facet shows
+		const lift = Math.min(1.35, Math.max(0.65, 0.86 + Math.round((land / r) * 55) * 0.15));
 		c.set(dip > 0.012 ? tints[0] : n > 0.9 ? tints[2] : tints[1]).multiplyScalar(
-			(dip > 0.012 ? 1 : lift) * (0.94 + rand() * 0.12)
+			(dip > 0.012 ? 1 : lift) * (0.86 + rand() * 0.28)
 		);
 		for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
 	}

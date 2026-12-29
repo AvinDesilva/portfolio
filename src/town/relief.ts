@@ -1,8 +1,10 @@
 import {
 	DataTexture,
+	IcosahedronGeometry,
 	LinearFilter,
 	LinearMipmapLinearFilter,
 	RepeatWrapping,
+	Matrix3,
 	RedFormat,
 	Vector3
 } from 'three';
@@ -160,6 +162,67 @@ export function reliefOf(planet: Laid) {
 	known.set(planet, find);
 	return find;
 }
-/** How high the land is at a place on the flat maps. */
-export const landAt = (planet: Laid, p: Flat) =>
-	chart(p.z) > 5 ? 0 : reliefOf(planet)(out(p)).land;
+/**
+ * How often each edge of the 20-sided ball that a planet starts as is cut. Fewer cuts give larger facets, which should
+ * show from afar. Feet and roots stay on them, because `landAt` measures the facets themselves.
+ */
+export const CUTS = 13;
+const SIDES = (() => {
+	const { position } = new IcosahedronGeometry(1, 0).attributes;
+	return Array.from({ length: position.count / 3 }, (_, i) => {
+		const ends = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i * 3 + k));
+		const [a, b, c] = ends;
+		// Turns a way out of the middle into its share of each end
+		const shares = new Matrix3().set(a.x, b.x, c.x, a.y, b.y, c.y, a.z, b.z, c.z).invert();
+		return { ends, shares, mid: a.clone().add(b).add(c) };
+	});
+})();
+
+/** Finds the facet of the ground on a way out of the middle, and says how high that is there. */
+function facets(planet: Laid) {
+	const relief = reliefOf(planet);
+	const n = CUTS + 1;
+	const corners = new Map<number, Vector3>();
+	const corner = (side: number, a: number, b: number) => {
+		const key = (side * 100 + a) * 100 + b;
+		let at = corners.get(key);
+		if (!at) {
+			const [p, q, r] = SIDES[side].ends;
+			at = new Vector3()
+				.addScaledVector(p, a)
+				.addScaledVector(q, b)
+				.addScaledVector(r, n - a - b)
+				.normalize();
+			corners.set(key, at.multiplyScalar(R + relief(at).land));
+		}
+		return at;
+	};
+	const share = new Vector3();
+	const [u, v] = [new Vector3(), new Vector3()];
+	return (way: Vector3) => {
+		let side = 0;
+		for (let i = 1; i < SIDES.length; i++)
+			if (SIDES[i].mid.dot(way) > SIDES[side].mid.dot(way)) side = i;
+		share.copy(way).applyMatrix3(SIDES[side].shares);
+		share.multiplyScalar(n / (share.x + share.y + share.z));
+		const a = Math.min(n - 1, Math.max(0, Math.floor(share.x)));
+		const b = Math.min(n - 1 - a, Math.max(0, Math.floor(share.y)));
+		// Every other facet stands on its head
+		const over = share.x - a + share.y - b > 1 && a + b < n - 1;
+		const p = over ? corner(side, a + 1, b + 1) : corner(side, a, b);
+		const q = corner(side, a + 1, b);
+		const r = corner(side, a, b + 1);
+		u.subVectors(q, p).cross(v.subVectors(r, p));
+		return p.dot(u) / way.dot(u) - R;
+	};
+}
+
+const measured = new WeakMap<Laid, ReturnType<typeof facets>>();
+/** How high the land is at a place on the flat maps. It is even on every site. */
+export function landAt(planet: Laid, p: Flat) {
+	if (chart(p.z) > 5) return 0;
+	if (Object.values(planet.sites).some((site) => outside(site, p) <= 0)) return 0;
+	let find = measured.get(planet);
+	if (!find) measured.set(planet, (find = facets(planet)));
+	return find(out(p));
+}

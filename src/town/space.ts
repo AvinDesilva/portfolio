@@ -17,7 +17,7 @@ import { along, hearts, homes, places, R, SPACE } from './globe';
 import { plans } from './islands/plan';
 import { Batch } from './kit';
 import { globe } from './land';
-import { craters, noise, reliefOf } from './relief';
+import { craters, CUTS, noise, reliefOf } from './relief';
 
 /** The hero's rocket lands on a small moon that circles the workshop. */
 const MOON = 2.3;
@@ -43,8 +43,8 @@ export function moonAt(t: number, to: Vector3) {
 /** The ground of both planets, in one draw. What stands on them is bent around it. */
 export function planets(material: Material) {
 	const grounds = [
-		globe(R, 26, 3, ['#4a2a78', '#7a48b0', '#a565cf'], reliefOf(plans.workshop)),
-		globe(R, 26, 8, ['#0c5a58', '#15897a', '#37b68c'], reliefOf(plans.library))
+		globe(R, CUTS, 3, ['#4a2a78', '#7a48b0', '#a565cf'], reliefOf(plans.workshop)),
+		globe(R, CUTS, 8, ['#0c5a58', '#15897a', '#37b68c'], reliefOf(plans.library))
 	];
 	grounds.forEach((g, i) => g.translate(i ? places.library.x : places.workshop.x, 0, 0));
 	const mesh = new Mesh(mergeGeometries(grounds), material);

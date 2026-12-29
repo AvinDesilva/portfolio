@@ -8,6 +8,7 @@ npm install
 npm run dev
 npm run build    # type check, then a static site in build/
 npm run budget   # weigh the planets and animals
+npm run look     # hold on to the colours, materials and numbers of the look
 npm run planets  # find a place for everything on the planets, see below
 npm run trial    # let every monkey try every spot, and play two hours of life
                  # one part alone: npm run trial -- ways, spots, pelican or life
@@ -88,12 +89,13 @@ that place in `features.ts` instead of the plot.
 ## Hills and cracks
 
 `relief.ts` says how high the ground is, in two steps. Hills, hollows and craters move the corners of the ground when a
-planet is built. Cracks are too small for that, so they are a height map, which is drawn in code once and which the
-shader in `looks.ts` reads to darken them and tilt the light.
+planet is built. Its facets are large (`CUTS`), so that they show the hills from afar. Cracks are too small for that, so
+they are a height map, which is drawn in code once and which the shader in `looks.ts` turns into a few flat shades. They
+only show up close. Light is never bent by a height map, because an old console couldn't do that.
 
 The ground stays even under decks and other sites, because furniture stands at height 0. Monkeys walk up and down the
-hills by `floorOf` in `plan.ts`. Put plants on the ground with `rooted` in `land.ts`, so they stand on a hill and not in
-it. `land` in `plan.ts` picks a planet's hills and craters.
+hills by `floorOf` in `plan.ts`, on the facets themselves. Put plants on the ground with `rooted` in `land.ts`, so
+they stand on a hill and not in it. `land` in `plan.ts` picks a planet's hills and craters.
 
 ## What keeps it fast
 
@@ -126,7 +128,7 @@ for reduced motion.
    ways between them and the doors to those ways. Build what stands there in `workshop.ts` or `library.ts` in the same
    folder. Then run `npm run planets`.
 2. Look at the planet from all sides. Something worth looking at should be in view from each.
-3. Run `npm run budget` and `npm run trial`.
+3. Run `npm run budget`, `npm run look` and `npm run trial`.
 
 Paint lanterns and lampshades `LIT` from `src/town/kit.ts` in the `glow` batch, so they take the lamp colour of each
 colour scheme in `src/town/moods.ts`. Fire and screens keep a colour of their own.

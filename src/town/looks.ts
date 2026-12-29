@@ -89,19 +89,9 @@ const RELIEF = `
 		vec2 dy = dFdy(at);
 		float big = max(length(dx), length(dy));
 		vec2 fine = big > 1.0 ? vec2(0.0) : vec2(1.0);
+		// From afar the facets show the hills by themselves, and cracks would only blur them
+		close = 1.0 - smoothstep(0.012, 0.03, big);
 		raised = textureGrad(relief, at / ${TILE.toFixed(5)}, dx * fine / ${TILE.toFixed(5)}, dy * fine / ${TILE.toFixed(5)}).r;
-	}`;
-/** Tilts the light on the ground as its height map says, the way three.js does it for a bump map. */
-const BUMPS = `
-	{
-		vec3 px = dFdx(-vViewPosition);
-		vec3 py = dFdy(-vViewPosition);
-		vec3 r1 = cross(py, normal);
-		vec3 r2 = cross(normal, px);
-		float det = dot(px, r1);
-		float high = raised * 0.17;
-		vec2 slope = clamp(vec2(dFdx(high), dFdy(high)), -0.09, 0.09);
-		normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
 	}`;
 /** The way out of a bubble of glass, bent like everything else. */
 const GLASS = `
@@ -244,7 +234,7 @@ export function createLooks() {
 						diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.92, 0.97), max(foam, swell));
 					}`
 				);
-			// The height map: dark in the cracks, light on top, and lit from the side the sun is on
+			// The height map in a few flat shades, dark in the cracks and light on top, as an old console would have it
 			if (look.ball)
 				fragment = fragment
 					.replace('#include <common>', '#include <common>\nuniform sampler2D relief;')
@@ -252,10 +242,10 @@ export function createLooks() {
 						'#include <color_fragment>',
 						`#include <color_fragment>
 						float raised;
+						float close;
 						${RELIEF}
-						diffuseColor.rgb *= 0.62 + 0.72 * raised;`
-					)
-					.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMPS}`);
+						diffuseColor.rgb *= mix(1.0, 0.52 + 0.24 * floor(raised * 4.0), close);`
+					);
 			if (look.lamp)
 				fragment = fragment.replace('#include <common>', `#include <common>\n${LAMPS}`).replace(
 					'#include <lights_fragment_begin>',
