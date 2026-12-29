@@ -1,5 +1,5 @@
-import { BufferAttribute, Color, IcosahedronGeometry, Vector3 } from 'three';
-import { far, home, R, towards, type Flat } from './globe';
+import { BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Vector3 } from 'three';
+import { far, out, R, towards, type Flat } from './globe';
 import { ink, seeded, type Batch } from './kit';
 import {
 	bamboo,
@@ -14,31 +14,8 @@ import {
 	palm,
 	treeFern
 } from './plants';
+import { landAt, reliefOf } from './relief';
 import { anywhere, clear, offPath, paths, type Laid } from './sites';
-
-/** A flat strip along a line on the flat maps, `y` above the ground. */
-function strip(b: Batch, line: Flat[], wide: number, y: number, color: string) {
-	const sides = line.map((p, i) => {
-		const [ax, az] = i ? towards(p, line[i - 1]).map((d) => -d) : towards(p, line[i + 1]);
-		const [bx, bz] = i < line.length - 1 ? towards(p, line[i + 1]) : [ax, az];
-		const [dx, dz] = [ax + bx, az + bz];
-		const long = Math.hypot(dx, dz) || 1;
-		return [(-dz / long) * (wide / 2), (dx / long) * (wide / 2)];
-	});
-	for (let i = 0; i < line.length - 1; i++) {
-		const p = line[i];
-		const [dx, dz] = towards(p, line[i + 1]);
-		const q = { x: p.x + dx, z: p.z + dz };
-		const [[ax, az], [bx, bz]] = [sides[i], sides[i + 1]];
-		b.quad(
-			[p.x + ax, y, p.z + az],
-			[q.x + bx, y, q.z + bz],
-			[q.x - bx, y, q.z - bz],
-			[p.x - ax, y, p.z - az],
-			color
-		);
-	}
-}
 
 type Tree = 'palm' | 'round' | 'banana' | 'treeFern' | 'flame' | 'bamboo' | 'tiers';
 /** How the trees of a planet stand together. */
@@ -50,17 +27,18 @@ export interface Woods {
 }
 
 /**
- * Whatever grows on a planet: paths where monkeys walk, and plants, stones and tufts wherever nothing else stands,
+ * Whatever grows on a planet: plants, stones and tufts wherever nothing else stands,
  * all the way round.
  */
 export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: Woods) {
 	const rand = seeded(seed);
-	for (const { line, wide } of paths(planet)) {
-		strip(b, line, wide + 0.24, 0.022, ink.earth);
-		strip(b, line, wide, 0.034, ink.sand);
-	}
 	const free = freeOn(planet);
 	const placed: Flat[] = [];
+	/** Lets something stand on the hill or in the crater that is there, a little way into the ground. */
+	const rooted = (p: Flat, make: () => void) => {
+		const y = landAt(planet, p) - 0.03;
+		b.at(0, y, 0, 0, () => glow.at(0, y, 0, 0, make));
+	};
 	const { groves, wide, trees } = woods;
 	const kinds = {
 		palm: (x: number, z: number) => palm(b, x, z, 1.7 + rand() * 0.9, rand),
@@ -84,82 +62,147 @@ export function wild(b: Batch, glow: Batch, planet: Laid, seed: number, woods: W
 		if (!free(p, 0.6) || !clear([planet.sites.tree], p, 1.6)) continue;
 		if (placed.some((q) => far(p, q) < (near < 0 ? 2 : 1.35))) continue;
 		const mix = groves[near < 0 ? placed.length % groves.length : near];
-		kinds[mix[placed.length % mix.length]](p.x, p.z);
+		rooted(p, () => kinds[mix[placed.length % mix.length]](p.x, p.z));
 		placed.push(p);
 	}
 	for (let i = 0, n = 0; i < 900 && n < 42; i++) {
 		const p = anywhere(rand);
 		if (!free(p, 0.35) || placed.some((q) => far(p, q) < 0.8)) continue;
 		const { x, z } = p;
-		if (n % 4 === 3) mushrooms(glow, b, x, z);
-		else if (n % 4 === 1) bush(b, x, z, 0.6 + rand() * 0.3, rand);
-		else if (n % 8 === 2) flowers(b, x, z, 0.9 + rand() * 0.4, rand);
-		else if (n % 8 === 4) bigLeaf(b, x, z, 0.55 + rand() * 0.25, rand);
-		else if (n % 8 === 0) b.ball(0.18 + rand() * 0.2, ink.stone, x, 0.04, z, 0, ink.stoneDark);
-		else fern(b, x, z, 0.7 + rand() * 0.4, rand);
+		const grow = () => {
+			if (n % 4 === 3) mushrooms(glow, b, x, z);
+			else if (n % 4 === 1) bush(b, x, z, 0.6 + rand() * 0.3, rand);
+			else if (n % 8 === 2) flowers(b, x, z, 0.9 + rand() * 0.4, rand);
+			else if (n % 8 === 4) bigLeaf(b, x, z, 0.55 + rand() * 0.25, rand);
+			else if (n % 8 === 0) b.ball(0.18 + rand() * 0.2, ink.stone, x, 0.04, z, 0, ink.stoneDark);
+			else fern(b, x, z, 0.7 + rand() * 0.4, rand);
+		};
+		rooted(p, grow);
 		placed.push(p);
 		n++;
 	}
 	for (let i = 0; i < 420; i++) {
 		const p = anywhere(rand);
 		if (!free(p, 0.3)) continue;
-		b.cyl(0, 0.035, 0.12 + rand() * 0.16, i % 3 ? ink.grassDark : ink.grassLight, p.x, 0, p.z, 3, [
-			rand() * 0.5 - 0.25,
-			0,
-			rand() * 0.5 - 0.25
-		]);
+		const [high, a, c] = [0.12 + rand() * 0.16, rand() * 0.5 - 0.25, rand() * 0.5 - 0.25];
+		const color = i % 3 ? ink.grassDark : ink.grassLight;
+		rooted(p, () => b.cyl(0, 0.035, high + 0.03, color, p.x, 0, p.z, 3, [a, 0, c]));
 	}
 }
 
-/** Round ground with a few flat colours. `tints` go from the bottom of a crater to the brightest patches. */
+/**
+ * Round ground with a few flat colours, displaced by `high`: how far it is up at a place, and how deep in a crater.
+ * `tints` go from the bottom of a crater to the brightest patches.
+ */
 export function globe(
 	r: number,
 	detail: number,
 	seed: number,
 	tints: string[],
-	craters: number,
-	free: (p: Flat, room: number) => boolean = () => true
+	relief: (way: Vector3) => { land: number; dip: number }
 ) {
-	const g = new IcosahedronGeometry(r, detail);
+	const g: BufferGeometry = new IcosahedronGeometry(r, detail);
 	const { position } = g.attributes;
 	const colors = new Float32Array(position.count * 3);
 	const rand = seeded(seed);
-	const holes: { at: Vector3; wide: number }[] = [];
-	for (let tries = 0; tries < 600 && holes.length < craters; tries++) {
-		const way = new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
-		const wide = 0.1 + rand() * 0.14;
-		if (!free(home(way), wide * R * 0.9)) continue;
-		if (holes.some((h) => h.at.angleTo(way) < h.wide + wide)) continue;
-		holes.push({ at: way, wide });
-	}
 	const c = new Color();
 	const v = new Vector3();
 	const mid = new Vector3();
+	// Corners that faces share are worked out once
+	const known = new Map<string, { land: number; dip: number }>();
 	for (let i = 0; i < position.count; i += 3) {
 		mid.set(0, 0, 0);
+		let [dip, land] = [0, 0];
 		for (let k = 0; k < 3; k++) {
-			v.fromBufferAttribute(position, i + k);
-			const way = v.clone().normalize();
-			let dip = 0;
-			for (const h of holes) {
-				const a = way.angleTo(h.at) / h.wide;
-				if (a < 1) dip = Math.max(dip, (1 - a * a) * h.wide * 0.3);
-				else if (a < 1.3 && !dip) dip = -0.012;
-			}
-			v.multiplyScalar(1 - dip);
+			v.fromBufferAttribute(position, i + k).normalize();
+			const key = v
+				.toArray()
+				.map((n) => Math.round(n * 1e4))
+				.join();
+			let here = known.get(key);
+			if (!here) known.set(key, (here = relief(v)));
+			mid.add(v);
+			dip += here.dip / 3;
+			land += here.land / 3;
+			v.multiplyScalar(r + here.land);
 			position.setXYZ(i + k, v.x, v.y, v.z);
-			mid.add(way);
 		}
 		mid.normalize();
-		const inHole = holes.some((h) => mid.angleTo(h.at) < h.wide * 0.85);
 		const n =
 			Math.sin(mid.x * 5 + seed) +
 			Math.sin(mid.y * 6 + mid.z * 4) +
 			Math.sin(mid.z * 7 - mid.x * 3);
-		c.set(inHole ? tints[0] : n > 0.9 ? tints[2] : tints[1]).multiplyScalar(0.92 + rand() * 0.16);
+		// Darker down in the hollows, and lighter up on the hills
+		const lift = Math.min(1.22, Math.max(0.72, 0.92 + (land / r) * 5));
+		c.set(dip > 0.012 ? tints[0] : n > 0.9 ? tints[2] : tints[1]).multiplyScalar(
+			(dip > 0.012 ? 1 : lift) * (0.94 + rand() * 0.12)
+		);
 		for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
 	}
 	g.setAttribute('color', new BufferAttribute(colors, 3));
+	g.setAttribute('stony', new BufferAttribute(new Float32Array(position.count), 1));
+	g.deleteAttribute('uv');
+	g.computeVertexNormals();
+	return g;
+}
+
+/** How far apart the corners of a path are. */
+const FINE = 0.24;
+/** How far the banks of a path reach beyond its edges. */
+const BESIDE = 0.4;
+
+/** All paths of a planet and their banks, displaced by its height map and round already. */
+export function trodden(planet: Laid) {
+	const relief = reliefOf(planet);
+	const at: number[] = [];
+	const colors: number[] = [];
+	const [sand, earth] = [new Color(ink.sand), new Color(ink.earth)];
+	for (const { line, wide } of paths(planet)) {
+		const sides = line.map((p, i) => {
+			const [ax, az] = i ? towards(p, line[i - 1]).map((d) => -d) : towards(p, line[i + 1]);
+			const [bx, bz] = i < line.length - 1 ? towards(p, line[i + 1]) : [ax, az];
+			const [dx, dz] = [ax + bx, az + bz];
+			const long = Math.hypot(dx, dz) || 1;
+			return [-dz / long, dx / long];
+		});
+		const across = Math.ceil((wide + 2 * BESIDE) / FINE);
+		const row = (p: Flat, [sx, sz]: number[]) =>
+			Array.from({ length: across + 1 }, (_, k) => {
+				const off = (k / across - 0.5) * (wide + 2 * BESIDE);
+				const way = out({ x: p.x + sx * off, z: p.z + sz * off });
+				const { edge, path } = relief(way);
+				return { edge, way: way.multiplyScalar(R + path) };
+			});
+		let last = row(line[0], sides[0]);
+		for (let i = 0; i < line.length - 1; i++) {
+			const p = line[i];
+			const [dx, dz] = towards(p, line[i + 1]);
+			const [from, to] = [sides[i], sides[i + 1]];
+			const n = Math.max(1, Math.round(Math.hypot(dx, dz) / FINE));
+			for (let k = 1; k <= n; k++) {
+				const u = k / n;
+				const next = row(
+					{ x: p.x + dx * u, z: p.z + dz * u },
+					from.map((v, j) => v + (to[j] - v) * u)
+				);
+				for (let j = 0; j < across; j++) {
+					const [a, b, c, d] = [last[j + 1], next[j + 1], next[j], last[j]];
+					const edge = (a.edge + b.edge + c.edge + d.edge) / 4;
+					if (edge > BESIDE) continue;
+					const { r, g, b: blue } = edge > -0.05 ? earth : sand;
+					for (const q of [a, b, c, a, c, d]) {
+						at.push(q.way.x, q.way.y, q.way.z);
+						colors.push(r, g, blue);
+					}
+				}
+				last = next;
+			}
+		}
+	}
+	const g = new BufferGeometry();
+	g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+	g.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
+	g.setAttribute('stony', new BufferAttribute(new Float32Array(at.length / 3).fill(1), 1));
 	g.computeVertexNormals();
 	return g;
 }

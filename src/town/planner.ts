@@ -196,7 +196,8 @@ function offPaths(laid: Laid) {
 export function plan(features: Record<string, Feature>, style: Style, seed: number): Layout | null {
 	const rand = seeded(seed);
 	const layout = bent(style, rand);
-	const bare: Laid = { layout: { ...layout }, sites: {} };
+	const land = { seed, craters: 0 };
+	const bare: Laid = { layout: { ...layout }, sites: {}, land };
 	const free = offPaths(bare);
 	const sites: Record<string, Site> = {};
 	const place = (id: string, site: Site) => {
@@ -242,7 +243,7 @@ export function plan(features: Record<string, Feature>, style: Style, seed: numb
 		if (!best) return null;
 		place(id, best);
 	}
-	const laid = { layout, sites };
+	const laid = { layout, sites, land };
 	const links: Layout['links'] = [];
 	for (const [id, f] of Object.entries(features)) {
 		if (id === 'pad') continue;

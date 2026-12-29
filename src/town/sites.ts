@@ -61,6 +61,8 @@ export interface Layout {
 export interface Laid {
 	layout: Layout;
 	sites: Record<string, Site>;
+	/** What its hills and craters grow from, and how many craters there are. */
+	land: { seed: number; craters: number };
 }
 
 /** Where a point of a site is on the planet's flat map. */
@@ -218,7 +220,8 @@ const between = ([ax, az]: [number, number], [bx, bz]: [number, number]) =>
 	line(6, (k) => [ax + (bx - ax) * k, az + (bz - az) * k]);
 
 /** The middle of every path on a planet, in short steps, and how wide it is. */
-export function* paths({ layout, sites }: Laid): Generator<{ line: Flat[]; wide: number }> {
+export function* paths(planet: Laid): Generator<{ line: Flat[]; wide: number }> {
+	const { layout } = planet;
 	yield { line: line(84, (k) => beside(layout, (k - 0.5) * TURNS)), wide: WIDE };
 	for (const [pole, list] of [
 		[NORTH, layout.up],
@@ -238,7 +241,7 @@ export function* paths({ layout, sites }: Laid): Generator<{ line: Flat[]; wide:
 	}
 	// Trodden by those who go to work
 	if (!layout.links.length) return;
-	const { points } = trailOf({ layout, sites });
+	const { points } = trailOf(planet);
 	for (const [door, to] of layout.links)
 		yield { line: between(points[door], points[to]), wide: 0.7 };
 }

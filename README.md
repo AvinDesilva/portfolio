@@ -26,6 +26,7 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/town/planner.ts`                                       | Lays out a planet: bends its paths and finds a place for everything. Only `npm run planets` uses it, never the page.                                                                                                                      |
 | `src/town/globe.ts`                                         | Where the planets are, and how their flat maps are wrapped around them.                                                                                                                                                                   |
 | `src/town/bend.ts`                                          | The shader that wraps everything drawn, with light, lamps and the dots of the old game console look.                                                                                                                                      |
+| `src/town/relief.ts`                                        | The height maps of the ground and the paths: hills, craters, banks, stones and cracks.                                                                                                                                                    |
 | `src/town/sites.ts`                                         | Decks and launch pads on a planet, and the paths and trails that every planet has.                                                                                                                                                        |
 | `src/town/ferry.ts`                                         | The timetable of the rocket between the planets: where it is at any time, and who sits in it.                                                                                                                                             |
 | `src/town/shuttle.ts`                                       | That rocket itself, with its lid and flames.                                                                                                                                                                                              |
@@ -82,6 +83,15 @@ because a layout can leave a monkey without a way to its work. Then take the nex
 
 `plot1` to `plot3` are fenced plots with building material, kept for something new. To build there, give the new thing
 that place in `features.ts` instead of the plot.
+
+## Hills and stones
+
+`relief.ts` says how high the ground is, in two steps. Hills, hollows, craters and the banks of paths move the corners of
+the ground when a planet is built. Cobblestones and cracks are too small for that, so they are a height map, which is
+drawn in code once and which the shader in `looks.ts` reads to darken the gaps and tilt the light.
+
+The ground stays even under decks, paths and sites, because feet and furniture stand at height 0. Put plants on it with
+`rooted` in `land.ts`, so they stand on a hill and not in it. `land` in `plan.ts` picks a planet's hills and craters.
 
 ## What keeps it fast
 

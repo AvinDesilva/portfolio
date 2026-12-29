@@ -4,20 +4,24 @@ import { features } from './features';
 import layouts from './layouts.json';
 
 /** Puts everything a planet has to have where its layout says. */
-function lay<T extends string>(all: Record<T, Omit<Site, 'at' | 'turn'>>, made: unknown) {
+function lay<T extends string>(
+	all: Record<T, Omit<Site, 'at' | 'turn'>>,
+	made: unknown,
+	land: Laid['land']
+) {
 	const layout = made as Layout;
 	const sites = {} as Record<T, Site>;
 	for (const id in all) {
 		if (!layout.sites[id]) throw new Error(`Nobody knows where ${id} is. Run npm run planets`);
 		sites[id] = { ...all[id], ...layout.sites[id] };
 	}
-	return { layout, sites };
+	return { layout, sites, land };
 }
 
 /** Where everything stands on each planet. */
 export const plans = {
-	workshop: lay(features.workshop, layouts.workshop),
-	library: lay(features.library, layouts.library)
+	workshop: lay(features.workshop, layouts.workshop, { seed: 3, craters: 26 }),
+	library: lay(features.library, layouts.library, { seed: 8, craters: 22 })
 } satisfies Record<string, Laid>;
 
 const high = {
