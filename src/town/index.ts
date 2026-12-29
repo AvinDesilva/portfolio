@@ -66,7 +66,7 @@ import { sign } from './signs';
 import { anywhere, FLOOR, put } from './sites';
 import { hillsOf } from './islands/plan';
 import { backdrop } from './sky';
-import { createRocket, moon, planets, sunball } from './space';
+import { createRocket, moon, planets } from './space';
 import { travellers } from './walkers';
 
 /** How far from the front you see a bench up close. */
@@ -139,8 +139,8 @@ const UNDER = 0.95;
 const REACH = 24;
 /** How fast the planets spin by themselves, as an angle for each second: once around in two minutes, eastwards. */
 const SPIN = -(Math.PI * 2) / 120;
-/** How fast they go around the star: once in less than four minutes. */
-const YEAR = (Math.PI * 2) / 240;
+/** Seconds for one year. The view goes along with the planets, so the stars pass by behind them. */
+const YEAR = 180;
 /** How far the light may turn before the shadows are drawn again, as an angle, and how many milliseconds that waits. */
 const SHADE = { step: 0.012, wait: 90 };
 /** Seconds until everything stands in its place after the page opens. */
@@ -308,7 +308,6 @@ export async function createTown(o: Options) {
 		move(t);
 	};
 	const satellite = moon(looks.space);
-	const middle = sunball(looks.star);
 	const fill = new AmbientLight();
 	const sun = sunlight();
 	scene.add(
@@ -316,7 +315,6 @@ export async function createTown(o: Options) {
 		crowd.build(looks.fur, looks.spark, looks.skin, looks.helmet, looks.shade),
 		planets(looks.ball),
 		satellite.mesh,
-		middle.mesh,
 		fill,
 		sun
 	);
@@ -341,7 +339,7 @@ export async function createTown(o: Options) {
 
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 200);
 	/**
-	 * What the camera does. x, y and z are the point in the middle, seen from the star as `seat` does, and dx, dy and dz
+	 * What the camera does. x, y and z are the point in the middle, measured as `seat` does, and dx, dy and dz
 	 * the way from there to a bench, which turns with the view. px and py move the picture over the screen, and `span` is how
 	 * much of the world one pixel shows.
 	 */
@@ -360,7 +358,6 @@ export async function createTown(o: Options) {
 		turn: 0,
 		apart: 0,
 		wide: 0,
-		high: 0,
 		tilt: TILT
 	};
 	/** The planet being visited, if any. */
@@ -380,8 +377,8 @@ export async function createTown(o: Options) {
 	/** How far the planets have spun by themselves since they were last shown from the front, and in all. */
 	let drift = 0;
 	let spun = 0;
-	/** The way of the planets around the star, and when their shadows were last drawn. */
-	const orbit: Orbit = { round: 0.3, wide: 0, high: 0, apart: 0 };
+	/** Where the planets are, and when their shadows were last drawn. */
+	const orbit: Orbit = { wide: 0, apart: 0, year: 0.1 };
 	let shaded = 0;
 	const seated = (id: Port, to: Vector3) => seat(id, orbit, clamp(eye.tilt, -1, 1), to);
 	/** How fast they do, from 0 to 1. They stop while someone turns them or looks at a project. */
@@ -428,9 +425,7 @@ export async function createTown(o: Options) {
 		const { x, y, z } = v;
 		if (close) round(close.at, close.at.y, v).sub(hearts[close.on]).y -= 0.5;
 		else v.set(0, 0, 0);
-		// Higher while one planet is in front of the star and the other behind it
-		const h2 = view.h + (view.over - view.h) * Math.sin(orbit.round) ** 2;
-		const size = close ? { w: 6.4, h: 5.4 } : { w: view.w, h: h2 };
+		const size = close ? { w: 6.4, h: 5.4 } : view;
 		return {
 			x,
 			y,
@@ -446,7 +441,6 @@ export async function createTown(o: Options) {
 			turn: (close?.turn ?? view.turn + drift) + hand.turn,
 			apart: view.apart,
 			wide: view.wide,
-			high: view.high,
 			// A bench is seen from the front, and the flat view makes no difference to that
 			tilt: close ? close.tilt + hand.tilt + (flat ? TILT : 0) : tiltBy(hand.tilt)
 		};
@@ -499,7 +493,7 @@ export async function createTown(o: Options) {
 	const aim = () => {
 		const { out, right, up } = sides(eye.turn, eye.tilt);
 		const { v: middle, m } = scratch;
-		for (const key of ['apart', 'wide', 'high'] as const) orbit[key] = eye[key];
+		for (const key of ['apart', 'wide'] as const) orbit[key] = eye[key];
 		pose(eye.turn, clamp(eye.tilt, -1, 1), orbit, (settle((rise - 0.1) / 1.9) - 1) * 30);
 		facing(eye.turn, middle.set(eye.x, eye.y, eye.z));
 		middle.x += eye.dx;
@@ -529,7 +523,7 @@ export async function createTown(o: Options) {
 	/** Fits the view of the stacked planets to the shape of the screen. */
 	const stack = () => {
 		const k = tallness(width, height);
-		for (const key of ['w', 'h', 'over', 'apart'] as const)
+		for (const key of ['w', 'h', 'apart'] as const)
 			stacked[key] = upright[key] + (tall[key] - upright[key]) * k;
 	};
 
@@ -548,7 +542,6 @@ export async function createTown(o: Options) {
 		lamps += (g.lamps - lamps) * blend;
 		lamp.lerp(scratch.c.set(g.lamp), blend);
 		bulb.value.lerp(scratch.c.set(g.bulb), blend);
-		looks.star.color.copy(sun.color).lerp(bulb.value, 0.7);
 		lampLight.value.copy(lamp).multiplyScalar(lamps);
 	};
 
@@ -569,15 +562,7 @@ export async function createTown(o: Options) {
 		drift += by;
 		spun += by;
 		eye.turn += by;
-		// They go on around the star, and stop side by side while one of them is looked at, so nothing gets in front of it
-		if (place) {
-			const near = Math.round(orbit.round / Math.PI) * Math.PI;
-			orbit.round += (near - orbit.round) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
-		} else if (fly >= 1) {
-			// Quicker while one passes in front of the other
-			const swift = 0.6 + 1.4 * Math.sin(orbit.round) ** 2;
-			orbit.round += YEAR * swift * step * smooth(pace);
-		}
+		orbit.year += (step * smooth(pace)) / YEAR;
 		// It waits for the rocket while the planets are out of sight
 		if (fly < 0.02) month.t = 0;
 		else if (fly >= 1) month.t += step;
@@ -597,7 +582,6 @@ export async function createTown(o: Options) {
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
 		satellite.move(month.t, month.size);
-		middle.move(clock);
 		const now = performance.now();
 		if ((snap || now - shaded > SHADE.wait) && shade(snap ? 0 : SHADE.step)) {
 			shaded = now;
@@ -608,8 +592,8 @@ export async function createTown(o: Options) {
 		air.uniforms.time.value = clock;
 		crowd.update(clock, clamp(rise - 3, 0, 1), camera);
 		time.value = clock;
-		// The stars stay where they are while the planets spin by themselves
-		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2);
+		// The stars stay where they are while the planets spin by themselves, but pass by as they travel
+		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2) + orbit.year;
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
 		glow.frame();
 		renderer.clear();

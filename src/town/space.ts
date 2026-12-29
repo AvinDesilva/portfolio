@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ballDepth } from './bend';
 import { smooth } from './ease';
 import { shines } from './glow';
-import { along, hearts, homes, places, R, SPACE, star } from './globe';
+import { along, hearts, homes, places, R, SPACE } from './globe';
 import { plans } from './islands/plan';
 import { Batch } from './kit';
 import { globe } from './land';
@@ -22,7 +22,6 @@ import { craters, CUTS, noise, reliefOf } from './relief';
 
 /** The hero's rocket lands on a small moon that circles the workshop. */
 const MOON = 2.3;
-const STAR = 1.9;
 /** Seconds for one round, and how far it is from the workshop's middle. */
 const MONTH = 84;
 const ORBIT = 13.6;
@@ -74,21 +73,6 @@ export function moon(material: Material) {
 			moonAt(t, mesh.position).z += SPACE;
 			mesh.scale.setScalar(Math.max(0.0001, size));
 			mesh.visible = size > 0.01;
-		}
-	};
-}
-
-/** The star that the planets go around: a rough ball of a few bright faces that slowly turns. */
-export function sunball(material: Material) {
-	const flat = () => ({ land: 0, dip: 0 });
-	const mesh = new Mesh(globe(STAR, 2, 2, ['#ffffff', '#ffc79c', '#ffffff'], flat), material);
-	mesh.frustumCulled = false;
-	return {
-		mesh,
-		move(t: number) {
-			mesh.position.copy(star).z += SPACE;
-			mesh.rotation.set(t * 0.05, t * 0.13, 0);
-			mesh.scale.setScalar(1 + Math.sin(t * 0.9) * 0.025);
 		}
 	};
 }

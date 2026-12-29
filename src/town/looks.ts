@@ -98,7 +98,7 @@ const RELIEF = `
 		close = 1.0 - smoothstep(0.012, 0.03, big);
 		raised = textureGrad(relief, at / ${TILE.toFixed(5)}, dx * fine / ${TILE.toFixed(5)}, dy * fine / ${TILE.toFixed(5)}).r;
 	}`;
-/** The light of the star, which comes to each planet from another side. */
+/** The light of the star, which comes to everything from the same side. */
 const STARLIT = ShaderChunk.lights_fragment_begin.replace(
 	'getDirectionalLightInfo( directionalLight, directLight );',
 	'getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.direction = normalize( starWay );'
@@ -180,7 +180,7 @@ export function createLooks() {
 					uniform float grown;
 					uniform float time;
 					uniform float wind;
-					${look.bright ? '' : 'uniform vec3 homes[2];\nuniform vec3 sunways[2];\nuniform mat3 turned[2];\nuniform vec3 star;\nvarying vec3 starWay;'}
+					${look.bright ? '' : 'uniform vec3 homes[2];\nuniform vec3 sunway;\nuniform mat3 turned;\nvarying vec3 starWay;'}
 					${look.ball ? BALL : BEND}
 					${look.helmet ? 'varying vec3 out3;' : ''}
 					${shared}`
@@ -337,8 +337,6 @@ export function createLooks() {
 		room: lit({ lamp: true, grow: true, sway: true }),
 		glow: bright({ grow: true, bulb: true, shines: 2.2 }),
 		water,
-		/** The star between the planets. */
-		star: bright({ shines: 2.4 }),
 		/** The ground of the planets. */
 		ball: lit({ ball: true, lamp: true }),
 		/** Whatever is up in space. */
