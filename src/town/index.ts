@@ -1,27 +1,26 @@
-import { Room } from './room';
 import {
-	AdditiveBlending,
 	AmbientLight,
-	Box3,
-	CanvasTexture,
 	Color,
 	DirectionalLight,
 	Group,
-	InstancedMesh,
 	Matrix4,
+	Mesh,
 	MeshBasicMaterial,
 	Object3D,
 	OrthographicCamera,
 	PCFShadowMap,
-	PlaneGeometry,
+	Quaternion,
 	Raycaster,
 	Scene,
+	SphereGeometry,
 	Vector2,
 	Vector3,
 	WebGLRenderer
 } from 'three';
 import { createControls, type Gesture } from './controls';
 import { Crowd, Troop } from './crowd';
+import type { Moment, Port } from './ferry';
+import { along, hearts, homes, places, pose, R, round, SOUTH } from './globe';
 import {
 	front,
 	frontWide,
@@ -32,48 +31,43 @@ import {
 	overview,
 	tall,
 	upright,
+	viewOf,
 	type Island,
 	type Parts,
 	type View
 } from './islands';
-import { landing } from './islands/library';
+import { Batch, clamp, LIT, seeded } from './kit';
 import type { Life } from './life';
-import { Batch, clamp, ink, LIT } from './kit';
-import { rim, ropeBridge, strays } from './land';
-import { LAMP, canClear, createLooks } from './looks';
-import { bridges, nearest, raise } from './map';
-import { Monkey } from './monkey';
+import { createLooks } from './looks';
 import { moods } from './moods';
 import { pelican } from './pelican';
-import { FLOOR } from './platform';
+import { pilot } from './pilot';
 import { createRider } from './rider';
-import { hangSigns, lettering, signTargets } from './signs';
-import { backdrop, balloon, birds, clouds, sail } from './sky';
+import { Room } from './room';
+import { smooth } from './ease';
+import { shuttle } from './shuttle';
+import { sign } from './signs';
+import { anywhere, FLOOR, put } from './sites';
+import { backdrop } from './sky';
+import { createRocket, moon, planets } from './space';
 import { travellers } from './walkers';
 
-/** Points that go up and down with an island, and how far above its middle they are. */
-const pinned: { point: Vector3; on: Vector3; over: number }[] = [];
-const pin = (point: Vector3, on: Vector3) => {
-	pinned.push({ point, on, over: point.y - on.y });
-	return point;
-};
+/** How far from the front you see a bench up close. */
+const LEAN = 0.75;
 
-/** Height of what you look at on an island: a little above the floor. */
-const FOCUS = 0.9;
-/** The view of one island. */
-const viewOf = (island: Island): View => ({
-	at: island.at.clone().setY(island.at.y + FOCUS),
-	w: 13.6,
-	h: 11,
-	turn: 0
-});
-/** A close look at each bench. */
-const closeUps: Record<string, View> = {};
+/** A point on a bench, seen from the middle of the world's flat map, with its height as y. */
+const spotOn = ({ at, plan }: Island, site: string, [x, y, z]: [number, number, number]) => {
+	const [px, pz] = put(plan[site], x, z);
+	return new Vector3(at.x + px, y, at.z + pz);
+};
+/** A close look at each bench: the point to look at, and the turn that brings it to the front. */
+const closeUps: Record<string, { at: Vector3; on: Port; turn: number; tilt: number }> = {};
 const labelSpots: Record<string, Vector3> = {};
-for (const { at, benches } of islands)
-	for (const [id, { label, look }] of Object.entries(benches)) {
-		closeUps[id] = { at: pin(new Vector3(...look).add(at), at), w: 6, h: 4.9, turn: 0 };
-		labelSpots[id] = pin(new Vector3(...label).add(at), at);
+for (const island of islands)
+	for (const [id, { site, label, look }] of Object.entries(island.benches)) {
+		const at = spotOn(island, site, look);
+		closeUps[id] = { at, on: island.id, turn: (at.x - island.at.x) / R, tilt: -at.z / R - LEAN };
+		labelSpots[id] = spotOn(island, site, label);
 	}
 
 export interface Options {
@@ -96,11 +90,8 @@ export interface Options {
 	onRisen: () => void;
 }
 
-/** How much higher the workshop floats on a tall, narrow screen, which would stay empty above and below otherwise. */
-const STAGGER = 7;
-/** How much of that a screen of this shape gets: none when it is less than 1.5 times as high as wide. */
-const staggerFor = (width: number, height: number) =>
-	STAGGER * clamp((height / width - 1.5) / 0.4, 0, 1);
+/** How far a screen of this shape is on the way to a tall one: not at all when it is less than 1.5 times as high as wide. */
+const tallness = (width: number, height: number) => clamp((height / width - 1.5) / 0.4, 0, 1);
 
 /**
  * Which screen of a folding phone the page is on, if any. Half of the inside screen counts as the front one, which is
@@ -113,21 +104,24 @@ const foldOf = (width: number, height: number) => {
 	return Math.max(width, height) < 660 ? 'front' : 'inside';
 };
 
-const TILT = Math.atan(Math.SQRT1_2);
-/** The clouds are a flat layer, which can't be seen from straight aside. They are never drawn from lower than this. */
-const CLOUD_TILT = 0.39;
+/** The page is drawn in large pixels, as old consoles did: this many of the page's own for each. Fewer on phones. */
+const PIXEL = { wide: 1.35, narrow: 1.1 };
+
+/** How far from above you see the planets at first. */
+const TILT = 0.4;
 /** The last bit of tilt is skipped, so a drag comes to rest exactly level and a sideways swipe stays there. */
 const SKIP = 0.12;
 const tiltBy = (hand: number) => {
 	const tilt = TILT + hand;
-	return tilt > TILT ? tilt : (Math.max(0, tilt - SKIP) * TILT) / (TILT - SKIP);
+	if (tilt > TILT) return tilt;
+	return tilt < 0 ? Math.min(0, tilt + SKIP) : (Math.max(0, tilt - SKIP) * TILT) / (TILT - SKIP);
 };
+/** How far the view goes below the planets, to see their undersides. */
+const UNDER = 0.95;
 /** How far the middle of the view can be moved. */
-const reach = new Box3().setFromPoints(islands.map(({ at }) => at));
-reach.min.add(new Vector3(-10, -10 - STAGGER / 2, -10));
-reach.max.add(new Vector3(10, 8 + STAGGER / 2, 10));
-/** Turns an island's front to the camera, instead of its corner. */
-const FRONT = -Math.PI / 4;
+const REACH = 24;
+/** How fast the planets spin by themselves, as an angle for each second: once around in two minutes, eastwards. */
+const SPIN = -(Math.PI * 2) / 120;
 /** Seconds until everything stands in its place after the page opens. */
 const RISEN = 4;
 /** From 0 to 1, going a little too far before it settles. */
@@ -139,100 +133,50 @@ const settle = (t: number, over = 1.1) => {
 /** Lets the page draw and answer before the next piece of work. */
 const breathe = () => new Promise<void>((done) => setTimeout(done));
 
-/** Shines on the islands from the front left. */
-function moonlight() {
+/** Shines on the planets from the front left. */
+function sunlight() {
 	const sun = new DirectionalLight();
 	sun.position.set(-11, 24, 14);
 	sun.castShadow = true;
 	sun.shadow.normalBias = 0.04;
-	// Nothing that casts a shadow moves once it has risen, so shadows are drawn once and kept.
+	// Nothing that casts a shadow moves, so shadows are drawn once and kept.
 	sun.shadow.autoUpdate = false;
 	const eye = new Object3D();
 	eye.position.copy(sun.position);
 	eye.lookAt(0, 0, 0);
 	eye.updateMatrixWorld();
 	const back = eye.matrixWorld.clone().invert();
-	/** Makes the shadows cover exactly the islands there are, and draws them again. */
-	const cover = () => {
-		const [low, high] = [
-			new Vector3(Infinity, Infinity, Infinity),
-			new Vector3().setScalar(-Infinity)
-		];
-		for (const { at } of islands)
-			for (const x of [-10, 10])
-				for (const y of [-4, 7.5])
-					for (const z of [-11.5, 10]) {
-						const p = new Vector3(x, y, z).add(at).applyMatrix4(back);
-						low.min(p);
-						high.max(p);
-					}
-		// This looks along +z and has its x the other way round than the light's own camera.
-		Object.assign(sun.shadow.camera, {
-			left: -high.x,
-			right: -low.x,
-			top: high.y,
-			bottom: low.y,
-			near: Math.max(0.1, low.z),
-			far: high.z
-		});
-		sun.shadow.camera.updateProjectionMatrix();
-		sun.shadow.needsUpdate = true;
-		return Math.max(high.x - low.x, high.y - low.y);
-	};
-	const side = cover() > 56 ? 4096 : 2048;
-	sun.shadow.mapSize.set(side, side);
-	return { sun, cover };
-}
-
-/** Pools of lamplight on every floor: soft discs instead of costly lights, all in one draw. */
-function lamplight() {
-	const c = document.createElement('canvas');
-	c.width = c.height = 128;
-	const g = c.getContext('2d')!;
-	const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-	fade.addColorStop(0, 'rgba(255,255,255,0.85)');
-	fade.addColorStop(0.45, 'rgba(255,255,255,0.28)');
-	fade.addColorStop(1, 'rgba(255,255,255,0)');
-	g.fillStyle = fade;
-	g.fillRect(0, 0, 128, 128);
-	const material = new MeshBasicMaterial({
-		map: new CanvasTexture(c),
-		transparent: true,
-		blending: AdditiveBlending,
-		depthWrite: false
+	const [low, high] = [new Vector3().setScalar(Infinity), new Vector3().setScalar(-Infinity)];
+	const all = R + 4;
+	for (const heart of Object.values(homes)) {
+		const p = heart.clone().applyMatrix4(back);
+		low.min(p.clone().subScalar(all));
+		high.max(p.addScalar(all));
+	}
+	// This looks along +z and has its x the other way round than the light's own camera.
+	Object.assign(sun.shadow.camera, {
+		left: -high.x,
+		right: -low.x,
+		top: high.y,
+		bottom: low.y,
+		near: Math.max(0.1, low.z),
+		far: high.z
 	});
-	const pools = islands.flatMap(({ at, pools }) =>
-		pools.map(([x, z, wide]) => ({ at, x, z, wide }))
-	);
-	const mesh = new InstancedMesh(
-		new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-		material,
-		pools.length
-	);
-	const lay = () => {
-		for (const [i, { at, x, z, wide }] of pools.entries())
-			mesh.setMatrixAt(
-				i,
-				new Matrix4().makeScale(wide, 1, wide).setPosition(at.x + x, at.y + FLOOR + 0.06, at.z + z)
-			);
-		mesh.instanceMatrix.needsUpdate = true;
-		mesh.computeBoundingSphere();
-	};
-	lay();
-	return { mesh, material, lay };
+	sun.shadow.camera.updateProjectionMatrix();
+	sun.shadow.needsUpdate = true;
+	sun.shadow.mapSize.set(2048, 2048);
+	return sun;
 }
 
-/** Fireflies over one island. */
+/** Fireflies all around one planet. */
 function fireflies(crew: Troop, first: number) {
-	const count = 23;
-	const flies = Array.from({ length: count }, (_, k) => {
-		const i = k * 2 + first;
-		const a = i * 2.39996;
-		const r = (rim(a) - 0.6) * Math.sqrt((k + 0.5) / count);
+	const rand = seeded(first + 60);
+	const flies = Array.from({ length: 34 }, (_, k) => {
+		const { x, z } = anywhere(rand);
 		return {
-			i,
-			nest: new Vector3(Math.cos(a) * r, 0.9 + (i % 7) * 0.45, Math.sin(a) * r),
-			node: crew.loose('spark', LIT, [0.07, 0.07, 0.07])
+			i: k * 2 + first,
+			nest: new Vector3(x, 0.9 + (k % 7) * 0.4, z),
+			node: crew.loose('spark', LIT, [0.08, 0.08, 0.08])
 		};
 	});
 	return (t: number, lit: number) => {
@@ -247,55 +191,20 @@ function fireflies(crew: Troop, first: number) {
 	};
 }
 
-/** A monkey that paddles through the sky in a canoe under a balloon. */
-function paddler(crew: Troop) {
-	const who = new Monkey(crew, { fur: '#7a4a2c', top: ink.red, cap: ink.gold });
-	const canoe = new Object3D();
-	crew.node.add(canoe);
-	canoe.add(who.root);
-	who.root.position.set(0, 0.02, -0.15);
-	who.sit(0.2);
-	who.hang('ball', canoe, ink.woodTop, [0.42, 0.26, 1.35], [0, 0.05, 0]);
-	who.hang('ball', canoe, ink.woodDeep, [0.33, 0.12, 1.15], [0, 0.23, 0]);
-	who.hang('limb', who.hands[1], ink.woodLight, [0.05, 0.9, 0.05], [0, 0.35, 0]);
-	who.hang('box', who.hands[1], ink.woodLight, [0.16, 0.34, 0.04], [0, -0.75, 0]);
-	who.banana(canoe, 0.2, [0, 0.4, 0.75], [0, 0.5, 0]);
-	return {
-		canoe,
-		/** `up` is how far it has climbed, `size` how big it is drawn. */
-		paddle(t: number, up: number, size: number) {
-			// Drifting the same way as the clouds
-			sail(canoe, t);
-			canoe.position.y -= (1 - up) * 26;
-			canoe.scale.multiplyScalar(Math.max(0.0001, size));
-			const pull = Math.sin(t * 2.2);
-			who.body.rotation.x = 0.12 + pull * 0.08;
-			who.work(1, -0.9 + pull * 0.28, -0.5, 0.5);
-			who.work(0, -1.1 + pull * 0.22, -0.5, 0.3);
-		}
-	};
-}
-
 export async function createTown(o: Options) {
 	const renderer = new WebGLRenderer({
 		canvas: o.canvas,
-		antialias: true,
+		antialias: false,
 		powerPreference: 'high-performance'
 	});
-	let sharp = Math.min(devicePixelRatio, 2);
-	renderer.setPixelRatio(sharp);
 	renderer.autoClear = false;
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = PCFShadowMap;
 
 	const scene = new Scene();
-	const sky = new Color(moods[0].sky);
-	const low = new Color(moods[0].low);
-	const wisps = new Color();
-	const veil = clouds();
-	const air = backdrop(sky, low, wisps, veil.picture.texture);
-	const flocks = birds();
-	scene.add(air.mesh, flocks.mesh);
+	const tint = new Color(moods[0].sky);
+	const air = backdrop(tint);
+	scene.add(air.mesh);
 
 	/** Full speed while something is being moved. Otherwise half, which saves the battery and looks the same. */
 	let busyUntil = 0;
@@ -306,26 +215,16 @@ export async function createTown(o: Options) {
 		if (o.calm && ready) draw(0, true);
 	};
 
-	const looks = createLooks(islands.map(({ at }) => pin(LAMP.clone().add(at), at)));
-	const { hue, grown, time, towards, lampLight, bulb } = looks.uniforms;
-
+	const looks = createLooks();
+	const { hue, grown, time, lampLight, bulb } = looks.uniforms;
 	const crowd = new Crowd();
-	/** Each part rises by itself: when it starts, and how long it takes. */
-	const risers: { group: Group; from: number; long: number; on?: Vector3 }[] = [];
-	const riser = (from: number, long: number, on?: Vector3) => {
-		const group = new Group();
-		scene.add(group);
-		risers.push({ group, from, long, on });
-		return group;
-	};
-	/** The clouds rise first, and everything else out of them. */
-	const bed = riser(0, 1.5);
 
-	/** What goes on on each island, and the projects there. */
+	/** What goes on on each planet, and the projects there. */
 	const lives: { crew: Troop; life?: Life; benches: Island['benches'] }[] = [];
-	/** Invisible boxes that take the clicks, over each room and its signs. */
-	const targets: Object3D[] = [];
+	/** Invisible balls that take the clicks. */
+	const targets: Mesh[] = [];
 	const untouched = new MeshBasicMaterial({ visible: false });
+	const signs: ReturnType<typeof sign>[] = [];
 	for (const [i, island] of islands.entries()) {
 		const parts: Parts = {
 			land: new Batch(),
@@ -335,8 +234,7 @@ export async function createTown(o: Options) {
 		};
 		island.land(parts);
 		await breathe();
-		const crew = crowd.add(new Troop(island.at, 12.5));
-		pin(crew.node.position, island.at);
+		const crew = crowd.add(new Troop(island.at, hearts[island.id]));
 		const live = island.furnish(parts, crew);
 		crew.life!.room = new Room(parts.room, parts.land);
 		const flicker = fireflies(crew, i);
@@ -345,64 +243,60 @@ export async function createTown(o: Options) {
 			live(t, lit);
 			flicker(t, lit);
 		};
-		hangSigns(parts.room, parts.glow, island);
-		const words = lettering(island, () => wake());
+		await breathe();
 
-		const group = riser(0.1 + i * 0.3, 1.9, island.at);
-		const treetops = parts.land.take(canClear).build(looks.treetops);
-		// After everything solid, and before the pools of light
-		treetops.renderOrder = -0.5;
-		const ground = parts.land.build(looks.land);
+		const group = new Group();
+		group.position.copy(island.at);
+		const land = parts.land.fine().build(looks.land);
 		// After the room and the animals, which hide much of it, so those pixels aren't worked out twice
-		ground.renderOrder = 1;
-		group.add(treetops, ground, parts.room.build(looks.room), words);
+		land.renderOrder = 1;
+		group.add(land, parts.room.fine().build(looks.room));
 		group.add(parts.glow.build(looks.glow, false));
 		if (!parts.water.empty) group.add(parts.water.build(looks.water, false));
-		const target = signTargets(new Batch(), island.signs)
-			.box(10.6, 2, 8.6, '#fff', 0, 0, 0)
-			.build(untouched, false);
+		scene.add(group);
+		const target = new Mesh(new SphereGeometry(R + 1.2, 24, 16), untouched);
 		target.name = island.id;
 		targets.push(target);
 		scene.add(target);
-		for (const part of [group, target]) part.position.copy(island.at);
-		pin(target.position, island.at);
+		const board = sign(island.id, island.name, island.paint, looks, () => wake());
+		signs.push(board);
+		scene.add(board.board, board.words);
 		await breathe();
 	}
-	const ropes = bridges.map((bridge, i) => {
-		const { mesh, hang } = ropeBridge(bridge, looks.planks);
-		riser(1.1 + i * 0.25, 1.7).add(mesh);
-		return hang;
-	});
-	{
-		const b = new Batch();
-		strays(b);
-		riser(0.7, 2.2).add(b.build(looks.strays, false));
-	}
 
-	// Whoever goes from island to island is always drawn.
+	// Whoever goes from planet to planet is always drawn.
 	const roamers = crowd.add(new Troop());
 	const walk = travellers(roamers);
-	// Whoever lives on an island looks out for those who walk through.
+	// Whoever lives on a planet looks out for those who walk through.
 	crowd.meet(walk.foresee);
 	neighbours(lives.map(({ crew }) => crew));
-	// Lands at the library, however high that is
+	// Lands at the end of the library's dock, on a map of its own
 	const post = crowd.add(new Troop());
-	pin(post.node.position, nearest(landing.x, landing.z));
-	post.act = pelican(post, landing).act;
-	const { canoe, paddle } = paddler(roamers);
-	const envelope = balloon(new Batch()).build(looks.balloon, false);
+	post.act = pelican(post, new Vector3(places.library.x, FLOOR, 2 * SOUTH)).act;
+	const flight: Moment = { at: new Vector3(), turn: new Quaternion(), burn: 0, open: 0 };
+	const { ship, move } = shuttle(roamers, looks.space, flight);
+	/** The one in the saucer goes round with the planets when the view turns. */
+	const sky = crowd.add(new Troop());
+	const steerSaucer = pilot(sky);
+	sky.act = (t) => {
+		sky.node.rotation.y = eye.turn - eye.from;
+		steerSaucer(t, saucer * settle((rise - 1.6) / 2, 0));
+	};
 	roamers.act = (t) => {
 		walk(t);
-		for (const { life } of lives) life?.tread();
-		paddle(t, settle((rise - 1.6) / 2, 0), boat);
-		envelope.position.copy(canoe.position);
-		envelope.rotation.copy(canoe.rotation);
-		envelope.scale.copy(canoe.scale);
+		move(t);
 	};
-	const pools = lamplight();
+	const satellite = moon(looks.space);
 	const fill = new AmbientLight();
-	const { sun, cover } = moonlight();
-	scene.add(envelope, crowd.build(looks.fur, looks.spark, looks.skin), pools.mesh, fill, sun);
+	const sun = sunlight();
+	scene.add(
+		ship,
+		crowd.build(looks.fur, looks.spark, looks.skin, looks.helmet, looks.shade),
+		planets(looks.ball),
+		satellite.mesh,
+		fill,
+		sun
+	);
 	await breathe();
 
 	const rider = createRider();
@@ -410,7 +304,7 @@ export async function createTown(o: Options) {
 	/** Extra wing beats for the climb. */
 	let beats = 0;
 	/** Where the bird is while everything rises: it climbs from below, swings out and settles in its corner. */
-	const flight = () => {
+	const climb = () => {
 		const k = clamp((rise - 0.5) / 3, 0, 1);
 		const left = (1 - k) ** 2;
 		const { x, y, size } = cornerBox;
@@ -423,22 +317,52 @@ export async function createTown(o: Options) {
 	};
 
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 200);
-	/** Looks at the same spot as `camera`, for the clouds. */
-	const above = camera.clone();
-	/** `span` is how much of the world one pixel shows. */
-	const eye = { x: 0, y: 0, z: 0, span: 1, cx: 0, cy: 0, turn: 0, tilt: TILT };
-	/** The island being visited, if any. */
+	/**
+	 * What the camera does. x, y and z are the point in the middle before the view is turned, and dx, dy and dz the way
+	 * from there to a bench, which turns with the view. px and py move the picture over the screen, and `span` is how
+	 * much of the world one pixel shows.
+	 */
+	const eye = {
+		x: 0,
+		y: 0,
+		z: 0,
+		dx: 0,
+		dy: 0,
+		dz: 0,
+		px: 0,
+		py: 0,
+		span: 1,
+		cx: 0,
+		cy: 0,
+		turn: 0,
+		from: 0,
+		apart: 0,
+		tilt: TILT
+	};
+	/** The planet being visited, if any. */
 	let place: Island | null = null;
+	/** The planet that the view turns around after it was moved there by hand, while all are shown. */
+	let anchor: Port | null = null;
 	/** Whether everything is seen from straight aside, without any tilt. */
 	let flat = false;
-	/** The screen of a folding phone. On the front one only one island is shown at first. */
+	/** The screen of a folding phone. On the front one only one planet is shown at first. */
 	let fold: ReturnType<typeof foldOf> = null;
 	/** Until when the view glides on after the phone was opened or folded. */
 	let unfolding = 0;
 	/** The project being looked at up close, if any. */
 	let item: string | null = null;
-	/** The balloon boat shrinks away while an island is open, so it never floats in front of a close look. */
-	let boat = 1;
+	/** The saucer and the signs shrink away while a planet is open, so they never float in front of a close look. */
+	let saucer = 1;
+	/** How far the planets have spun by themselves since they were last shown from the front, and in all. */
+	let drift = 0;
+	let spun = 0;
+	/** How fast they do, from 0 to 1. They stop while someone turns them or looks at a project. */
+	let pace = 1;
+	/** Seconds that the moon has gone on since the rocket landed there, and how big it is. It makes way for a close look. */
+	const month = { t: 0, size: 1 };
+	/** How far the rocket has flown from the hero down to the planets. */
+	let fly = 1;
+	const rocket = createRocket();
 	let hovered: string | null = null;
 	let mood = 0;
 	/** Seconds since things began to rise. */
@@ -449,82 +373,107 @@ export async function createTown(o: Options) {
 	let running = false;
 	let frame = 0;
 	let clock = 2;
-	/** Where the pointer lights up the clouds. */
-	const shine = { on: false, at: new Vector2() };
-	const scratch = { v: new Vector3(), c: new Color() };
+	const scratch = { v: new Vector3(), w: new Vector3(), c: new Color(), m: new Matrix4() };
 	/** Read from the page only when it changes, because asking on every frame makes the browser lay it out again. */
 	let margins = o.insets();
 
-	/** The view of all islands on an upright screen: between `upright` and `tall`, depending on its shape. */
-	const stacked: View = { ...upright, at: upright.at.clone() };
+	/** The view of all planets on an upright screen: between `upright` and `tall`, depending on its shape. */
+	const stacked: View = { ...upright };
 
 	const goal = () => {
 		const i = margins;
 		const w = width - i.left - i.right;
 		const wide = width > height;
-		// The front screen held sideways is so low that the island goes between the heading and the dice.
+		// The front screen held sideways is so low that the planet goes between the heading and the dice.
 		const top = fold === 'front' && wide && !place ? 8 : i.top;
 		const h = height - top - i.bottom;
-		const both = fold === 'inside' ? opened : overview;
-		const tilted = fold === 'front' ? (wide ? frontWide : front) : w < h ? stacked : both;
-		const all = !flat ? tilted : fold === 'front' ? { ...tilted, turn: level.turn } : level;
-		const view = (item && closeUps[item]) || (place ? viewOf(place) : all);
+		const both = flat ? level : fold === 'inside' ? opened : overview;
+		const all = fold === 'front' ? (wide ? frontWide : front) : w < h ? stacked : both;
+		const close = item ? closeUps[item] : null;
+		const view = place ? viewOf(place.id) : all;
+		const { w: v } = scratch;
+		// Everything is measured from the planet that the view turns around.
+		const on = place?.id ?? anchor;
+		v.copy(on && !place ? homes[on] : view.at);
+		const { apart } = view;
+		if (on) v.y += ((on === 'workshop' ? 1 : -1) * apart) / 2;
+		const [x, y, z] = v;
+		if (close) round(close.at, close.at.y, v).sub(hearts[close.on]).y -= 0.5;
+		else v.set(0, 0, 0);
+		const size = close ? { w: 6.4, h: 5.4 } : view;
 		return {
-			x: view.at.x + hand.x,
-			// From straight aside a bench is all above its floor, and the island's sign hangs right below.
-			y: view.at.y + (flat && item ? 0.8 : 0) + hand.y,
-			z: view.at.z + hand.z,
-			span: Math.max(view.w / w, view.h / h) / hand.zoom,
+			x,
+			y,
+			z,
+			dx: v.x,
+			dy: v.y,
+			dz: v.z,
+			px: hand.x,
+			py: hand.y,
+			span: Math.max(size.w / w, size.h / h) / hand.zoom,
 			cx: i.left + w / 2,
 			cy: top + h / 2,
-			turn: (flat && place ? FRONT : view.turn) + hand.turn,
-			tilt: tiltBy(hand.tilt)
+			turn: (close?.turn ?? view.turn + drift) + hand.turn,
+			from: view.from,
+			apart,
+			// A bench is seen from the front, and the flat view makes no difference to that
+			tilt: close ? close.tilt + hand.tilt + (flat ? TILT : 0) : tiltBy(hand.tilt)
 		};
 	};
 
-	/** The way from the islands to the camera. */
+	/** The way from the planets to the camera. */
 	const outwards = (turn: number, tilt: number) => {
 		const a = Math.PI / 4 + turn;
 		return new Vector3(Math.sin(a) * Math.cos(tilt), Math.sin(tilt), Math.cos(a) * Math.cos(tilt));
 	};
+	/** The directions of the screen: to the right and up. */
+	const sides = (turn: number, tilt: number) => {
+		const out = outwards(turn, tilt);
+		const right = new Vector3(Math.cos(Math.PI / 4 + turn), 0, -Math.sin(Math.PI / 4 + turn));
+		return { out, right, up: out.clone().cross(right) };
+	};
 
 	/**
-	 * Moves the islands over the screen by this many pixels. The view turns and tilts around the point in its middle,
-	 * so that point is put on whatever shows there: how near it is can't be seen until the view turns.
+	 * Moves the planets over the screen by this many pixels. When a planet comes to the middle that way, the view turns
+	 * around that one from then on, so it spins where it is.
 	 */
 	const slide = (dx: number, dy: number) => {
 		const to = goal();
-		const out = outwards(to.turn, to.tilt);
-		const right = new Vector3(out.z, 0, -out.x).normalize();
-		const up = out.clone().cross(right);
-		const p = new Vector3(to.x, to.y, to.z)
-			.addScaledVector(right, -dx * to.span)
-			.addScaledVector(up, dy * to.span);
-		// Just above the floor, if that is what shows there
-		const seen = p.clone();
-		const floors = out.y > 0.05 ? islands.map(({ at }) => at) : [];
-		const spots = floors.map((at) => {
-			const spot = seen.clone().addScaledVector(out, (at.y + FOCUS - seen.y) / out.y);
-			return { spot, far: Math.hypot(spot.x - at.x, spot.z - at.z) };
-		});
-		const best = spots.sort((a, b) => a.far - b.far)[0];
-		if (best?.far <= 12) p.copy(best.spot);
-		else {
-			// A cliff, or the view from straight aside: as near as the middle of the island is
-			const at = nearest(p.x, p.z);
-			const flat = out.x ** 2 + out.z ** 2;
-			p.addScaledVector(out, ((at.x - p.x) * out.x + (at.z - p.z) * out.z) / flat);
-		}
-		// Never so far that all islands are off the screen
-		p.clamp(reach.min, reach.max);
-		hand.x += p.x - to.x;
-		hand.y += p.y - to.y;
-		hand.z += p.z - to.z;
+		hand.x = clamp(hand.x - dx * to.span, -REACH, REACH);
+		hand.y = clamp(hand.y + dy * to.span, -REACH, REACH);
+		if (place) return;
+		const { right, up } = sides(to.turn, to.tilt);
+		const before = along(new Vector3(to.x, to.y, to.z));
+		const seen = (id: Port) => {
+			const way = hearts[id].clone().sub(before);
+			return { id, x: way.dot(right), y: way.dot(up) };
+		};
+		const near = (Object.keys(hearts) as Port[])
+			.map(seen)
+			.map((one) => ({ ...one, far: Math.hypot(one.x - hand.x, one.y - hand.y) }))
+			.sort((a, b) => a.far - b.far)[0];
+		if (near.far > R || near.id === anchor) return;
+		anchor = near.id;
+		// The picture stays as it is, only counted from there
+		const { x, y, z } = goal();
+		const after = along(new Vector3(x, y, z)).sub(before);
+		const [mx, my] = [after.dot(right), after.dot(up)];
+		hand.x -= mx;
+		hand.y -= my;
+		Object.assign(eye, { x, y, z, px: eye.px - mx, py: eye.py - my });
 	};
 
-	const aim = (camera: OrthographicCamera, tilt: number, at: Vector3) => {
-		camera.position.copy(at).addScaledVector(outwards(eye.turn, tilt), 70);
-		camera.lookAt(at);
+	const aim = () => {
+		const { out, right, up } = sides(eye.turn, eye.tilt);
+		const { v: middle, m } = scratch;
+		pose(eye.turn - eye.from, eye.apart, (settle((rise - 0.1) / 1.9) - 1) * 30);
+		along(middle.set(eye.x, eye.y, eye.z));
+		middle.x += eye.dx;
+		middle.y += eye.dy;
+		middle.z += eye.dz;
+		middle.addScaledVector(right, eye.px).addScaledVector(up, eye.py);
+		camera.position.copy(middle).addScaledVector(out, 70);
+		camera.quaternion.setFromRotationMatrix(m.makeBasis(right, up, out));
 		camera.left = -eye.cx * eye.span;
 		camera.right = (width - eye.cx) * eye.span;
 		camera.top = eye.cy * eye.span;
@@ -533,34 +482,21 @@ export async function createTown(o: Options) {
 		camera.updateMatrixWorld();
 	};
 
-	/** Brings everything up from below the clouds, piece by piece. Nothing to do once it has. */
+	/** Grows everything out of the ground, piece by piece. Nothing to do once it has. */
 	let lifted = -1;
 	const lift = () => {
 		if (rise === lifted) return;
 		lifted = rise;
-		for (const { group, from, long, on } of risers)
-			group.position.y = (on?.y ?? 0) + (settle((rise - from) / long) - 1) * 24;
 		grown.value = rise - 1.2;
 		sun.shadow.intensity = clamp((rise - 3.2) / 0.6, 0, 1);
 		crowd.rise((i) => Math.max(0.0001, settle((rise - 2.4 - (i % 13) * 0.07) / 0.6, 2)));
 	};
 
-	/** Floats the islands at the heights that fill a screen of this shape best. */
-	let staggered = 0;
-	const stagger = () => {
-		const by = fold ? 0 : staggerFor(width, height);
-		if (by === staggered) return;
-		staggered = by;
-		const k = by / STAGGER;
-		stacked.at.lerpVectors(upright.at, tall.at, k);
-		for (const key of ['w', 'h', 'turn'] as const)
+	/** Fits the view of the stacked planets to the shape of the screen. */
+	const stack = () => {
+		const k = tallness(width, height);
+		for (const key of ['w', 'h', 'apart'] as const)
 			stacked[key] = upright[key] + (tall[key] - upright[key]) * k;
-		raise(by);
-		for (const { point, on, over } of pinned) point.y = on.y + over;
-		for (const hang of ropes) hang();
-		pools.lay();
-		cover();
-		lifted = -1;
 	};
 
 	/** How bright the lamps are, and the colour of their light. */
@@ -568,9 +504,7 @@ export async function createTown(o: Options) {
 	const lamp = new Color(moods[0].lamp);
 	const paint = (blend: number) => {
 		const g = moods[mood];
-		sky.lerp(scratch.c.set(g.sky), blend);
-		low.lerp(scratch.c.set(g.low), blend);
-		wisps.set('#ffffff').lerp(low, 0.45);
+		tint.lerp(scratch.c.set(g.sky), blend);
 		air.uniforms.stars.value += (g.stars - air.uniforms.stars.value) * blend;
 		sun.color.lerp(scratch.c.set(g.sun), blend);
 		fill.color.lerp(scratch.c.set(g.fill), blend);
@@ -581,9 +515,6 @@ export async function createTown(o: Options) {
 		lamp.lerp(scratch.c.set(g.lamp), blend);
 		bulb.value.lerp(scratch.c.set(g.bulb), blend);
 		lampLight.value.copy(lamp).multiplyScalar(lamps);
-		// Paler than the light itself, because it is added to what lies there
-		pools.material.color.copy(lamp).convertLinearToSRGB();
-		pools.material.opacity = clamp(lamps / 24, 0, 1) * 0.55 * clamp(rise - 2.8, 0, 1);
 	};
 
 	/** Moves everything `dt` seconds on and draws it. */
@@ -594,46 +525,57 @@ export async function createTown(o: Options) {
 		const blend = snap ? 1 : 1 - Math.exp(-dt * 6);
 		// Slow enough to be seen after the phone has been opened
 		const glide = performance.now() < unfolding ? 1 - Math.exp(-dt * 2.5) : blend;
-		// While a finger is down the islands follow it exactly.
+		// While a finger is down the planets follow it exactly.
 		const held = snap || controls.touched || controls.gliding ? 1 : glide;
-		const follow = controls.touched || controls.drifting ? 1 : glide;
+		const follow = snap || controls.touched || controls.drifting ? 1 : glide;
+		const rests = item || controls.touched || controls.gliding || controls.drifting;
+		pace = rests ? 0 : Math.min(1, pace + step / 2.5);
+		const by = SPIN * step * smooth(pace);
+		drift += by;
+		spun += by;
+		eye.turn += by;
+		// It waits for the rocket while the planets are out of sight
+		if (fly < 0.02) month.t = 0;
+		else if (fly >= 1) month.t += step;
+		month.size += ((item ? 0 : 1) - month.size) * blend;
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : follow);
-		const { v: middle } = scratch;
-		aim(camera, eye.tilt, middle.copy(eye));
-		// The clouds are seen from higher up, so for them it matters how near the middle of the view is. This keeps it the same.
-		const out = outwards(eye.turn, eye.tilt);
-		aim(above, Math.max(eye.tilt, CLOUD_TILT), middle.addScaledVector(out, -middle.dot(out)));
-		boat += ((place ? 0 : 1) - boat) * blend;
-		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		if (rise < RISEN) {
 			rise = Math.min(RISEN, rise + dt);
 			if (rise === RISEN) o.onRisen();
 		}
+		const drop = (1 - fly) * height * 1.15;
+		eye.cy += drop;
+		aim();
+		eye.cy -= drop;
+		saucer += ((place ? 0 : 1) - saucer) * blend;
+		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
-		const lit = clamp(rise - 3, 0, 1);
-		flocks.fly(clock, lit);
+		satellite.move(month.t, month.size);
+		for (const target of targets) target.position.copy(hearts[target.name as Port]);
+		for (const one of signs) one.turn(camera, saucer);
 		air.uniforms.time.value = clock;
-		crowd.update(clock, lit, camera);
+		crowd.update(clock, clamp(rise - 3, 0, 1), camera);
 		time.value = clock;
-		const facing = Math.PI / 4 + eye.turn;
-		air.uniforms.turn.value = -eye.turn / (Math.PI * 2);
+		// The stars stay where they are while the planets spin by themselves
+		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2);
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
-		air.uniforms.sharp.value = renderer.getPixelRatio();
-		towards.value.set(Math.sin(facing), Math.cos(facing));
-		const { glow, pointer: spot } = veil.uniforms;
-		glow.value += ((shine.on ? 1 : 0) - glow.value) * blend;
-		spot.value.lerp(shine.at, blend);
-		veil.draw(renderer, above, clock, bed.position.y);
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
 		renderer.clear();
 		renderer.render(scene, camera);
-		if (cornerBox.size) {
+		const deep = rocket.place(fly, width, height, clock, camera, eye.span, month);
+		const gl = renderer.getContext();
+		// Once it stands on the moon, it can go behind the planet with it. Until then it flies in front of everything.
+		if (fly > 0.985) gl.depthRange(clamp(deep - 0.02, 0, 1), clamp(deep - 0.01, 0, 1));
+		else renderer.clearDepth();
+		if (month.size > 0.01 || fly < 0.9) renderer.render(rocket.scene, rocket.camera);
+		gl.depthRange(0, 1);
+		if (cornerBox.size && fly > 0.96) {
 			if (rise < RISEN) beats += step * 0.8;
 			rider.animate(clock + beats, step);
-			const { x, y, size } = flight();
+			const { x, y, size } = climb();
 			renderer.setViewport(x, height - y - size, size, size);
 			renderer.setScissor(x, height - y - size, size, size);
 			renderer.setScissorTest(true);
@@ -641,39 +583,19 @@ export async function createTown(o: Options) {
 			renderer.render(rider.scene, rider.camera);
 		}
 		for (const { el, at } of labels) {
-			scratch.v.copy(at).project(camera);
-			el.style.transform = `translate(${(((scratch.v.x + 1) / 2) * width).toFixed(1)}px, ${(((1 - scratch.v.y) / 2) * height).toFixed(1)}px)`;
+			const p = round(at, at.y, scratch.v);
+			// Out of sight on the far side of its planet
+			const away = p.distanceToSquared(camera.position) > 70 ** 2 + 2 && !item;
+			el.classList.toggle('behind', away);
+			p.project(camera);
+			el.style.transform = `translate(${(((p.x + 1) / 2) * width).toFixed(1)}px, ${(((1 - p.y) / 2) * height).toFixed(1)}px)`;
 		}
-	};
-
-	// If a phone can't keep up, draw fewer pixels. If that doesn't help, put them back.
-	const pace = { last: 0, sum: 0, n: 0, before: 0, done: false };
-	const keepPace = (now: number) => {
-		const gap = now - pace.last;
-		pace.last = now;
-		if (pace.done || gap > 250 || now < 1500) return;
-		pace.sum += gap;
-		if (++pace.n < 40) return;
-		const mean = pace.sum / pace.n;
-		pace.sum = pace.n = 0;
-		if (pace.before && mean > pace.before * 0.92) {
-			sharp = Math.min(devicePixelRatio, 2, sharp + 0.25);
-			pace.done = true;
-		} else if (mean > 21 && sharp > 1.25) {
-			pace.before = mean;
-			sharp = Math.max(1.25, sharp - 0.25);
-		} else {
-			pace.done = sharp <= 1.25;
-			return;
-		}
-		renderer.setPixelRatio(sharp);
 	};
 
 	let last = 0;
 	const tick = (now: number) => {
 		if (!running) return;
 		frame = requestAnimationFrame(tick);
-		keepPace(now);
 		if (now > busyUntil && !controls.touched && !rider.rolling && now - last < 30) return;
 		// On a busy device the first frame can carry a time from before the start, and time must not run backwards.
 		const dt = clamp((now - last) / 1000, 0, 0.06);
@@ -684,7 +606,7 @@ export async function createTown(o: Options) {
 		if (o.calm) return draw(0, true);
 		if (running) return;
 		running = true;
-		last = pace.last = performance.now();
+		last = performance.now();
 		frame = requestAnimationFrame(tick);
 	};
 	const stop = () => {
@@ -712,9 +634,10 @@ export async function createTown(o: Options) {
 		if (fold !== was && before > 1 && !o.calm) unfolding = performance.now() + 2500;
 		// What was moved by hand was seen from another place.
 		if (fold !== was && !place) settleView();
+		renderer.setPixelRatio(1 / (width < 720 ? PIXEL.narrow : PIXEL.wide));
 		renderer.setSize(width, height, false);
 		measure();
-		stagger();
+		stack();
 		if (performance.now() < unfolding) {
 			// Stays where it was, counted from the right edge, and glides from there. The size can change in several steps.
 			eye.cx += width - before;
@@ -751,37 +674,16 @@ export async function createTown(o: Options) {
 			const id = hit(e);
 			return id && id !== place?.id ? () => o.onPick(id) : null;
 		},
-		tilts: [-TILT, 0.55],
+		tilts: [-TILT - UNDER, 0.55],
 		onLetGo() {
-			const on = tiltBy(hand.tilt) < 0.1;
-			// All the way down, however little was missing
+			if (item) return;
+			const on = Math.abs(tiltBy(hand.tilt)) < 0.1;
+			// Exactly level, however little was missing
 			if (on) hand.tilt = -TILT;
-			if (on === flat) return;
-			const before = goal();
-			setFlat(on);
-			const after = goal();
-			hand.turn += before.turn - after.turn;
-			if (hand.zoom > 1.3) {
-				// Looking at something up close: that stays in the middle, as large as it was.
-				hand.zoom *= after.span / before.span;
-				for (const key of ['x', 'y', 'z'] as const) hand[key] += before[key] - after[key];
-				return;
-			}
-			// It comes to rest facing you, because at an angle the islands hide each other or run off the screen.
-			if (!place) {
-				// Whichever of front and back is nearer
-				hand.turn = Math.round(hand.turn / Math.PI) * Math.PI;
-				controls.halt();
-			} else if (on) {
-				// The nearest of its four sides. From the corner it is first shown at, that is the front.
-				hand.turn = Math.ceil(hand.turn / (Math.PI / 2) - 0.6) * (Math.PI / 2);
-				controls.halt();
-			}
+			if (on !== flat) setFlat(on);
 		},
 		onHover(e) {
 			hover(e && hit(e));
-			shine.on = !!e;
-			if (e) shine.at.copy(pointer);
 		},
 		wake
 	});
@@ -789,13 +691,13 @@ export async function createTown(o: Options) {
 	/** Undoes what was changed by hand, and comes back the short way round. */
 	const settleView = () => {
 		controls.reset();
+		drift = pace = 0;
 		if (flat) hand.tilt = -TILT;
 		eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
 	};
 
 	// Lets the graphics card get everything ready while the page still answers.
 	await Promise.all([
-		renderer.compileAsync(veil.scene, camera),
 		renderer.compileAsync(scene, camera),
 		renderer.compileAsync(rider.scene, rider.camera)
 	]);
@@ -814,8 +716,6 @@ export async function createTown(o: Options) {
 
 	const setFlat = (on: boolean) => {
 		flat = on;
-		// From the side there is no floor to tap, so what stands on it has to take the tap.
-		for (const target of targets) target.scale.y = on ? 1.8 : 1;
 		o.onFlat(on);
 	};
 
@@ -823,6 +723,7 @@ export async function createTown(o: Options) {
 		/** Moves the camera to an island, or to one project on it. Any other id shows them all. */
 		go(to: string, id: string | null = null) {
 			place = islands.find((one) => one.id === to) ?? null;
+			anchor = null;
 			item = id;
 			for (const { life, benches } of lives) life?.watch(benches[id ?? '']?.spots ?? []);
 			settleView();
@@ -832,6 +733,7 @@ export async function createTown(o: Options) {
 		/** Back to how this place is first shown: centered, not turned and at its own size. `tilted` also ends the flat view. */
 		recenter(tilted = false) {
 			if (tilted && flat) setFlat(false);
+			anchor = null;
 			settleView();
 			wake(1800);
 		},
@@ -853,6 +755,11 @@ export async function createTown(o: Options) {
 			wake(1800);
 		},
 		hover,
+		fly(k: number) {
+			fly = k;
+			air.uniforms.fly.value = k;
+			wake(600);
+		},
 		roll() {
 			mood = (mood + 1) % moods.length;
 			rider.roll(o.calm);
@@ -884,7 +791,7 @@ export async function createTown(o: Options) {
 		still(at: number, turn = 0, risen = RISEN) {
 			stop();
 			rise = risen;
-			clock = at;
+			clock = month.t = at;
 			hand.turn = turn;
 			renderer.info.autoReset = false;
 			renderer.info.reset();

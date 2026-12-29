@@ -4,6 +4,8 @@ import { smooth } from './ease';
 import { type Item, type Lying, Thing } from './items';
 import { openBook } from './props';
 import { SIZE, type Monkey, type Stance } from './monkey';
+import { put, turned, type Site } from './sites';
+import { far } from './globe';
 import type { Mime } from './talk';
 
 /** How far arms go out over a rim in a second, as a part of the whole way. */
@@ -18,9 +20,7 @@ interface Spatial {
 }
 /** How high to jump from one place to another: not at all if they are the same, and more if one is up on something. */
 export const leap = (a: Spatial, b: Spatial) =>
-	Math.hypot(a.x - b.x, a.z - b.z) > 0.15
-		? 0.34 + Math.max(0, Math.abs((a.y ?? 0) - (b.y ?? 0)) - 0.4) * 0.6
-		: 0;
+	far(a, b) > 0.15 ? 0.34 + Math.max(0, Math.abs((a.y ?? 0) - (b.y ?? 0)) - 0.4) * 0.6 : 0;
 
 /** What a monkey can feel like. */
 export type Need = 'rest' | 'learn' | 'make' | 'play';
@@ -36,21 +36,25 @@ export class Tool extends Thing {
 
 	/** `at` and `turn` are where it lies when nobody uses it. */
 	constructor(
-		private troop: Troop,
+		troop: Troop,
 		readonly on: 'hand' | 'body',
 		private at: Size,
 		private turn: Size = [0, 0, 0]
 	) {
 		super();
+		this.base = troop.base;
 		this.lay();
 	}
+
+	/** What the place where it lies is measured from. */
+	private base: Object3D;
 
 	private held = false;
 
 	/** Puts it back where it lies. With a time `t` it goes there bit by bit. */
 	lay(t = -Infinity) {
-		this.hang(this.troop.node, t);
-		this.troop.node.add(this.loose);
+		this.hang(this.base, t);
+		this.base.add(this.loose);
 		this.held = false;
 		this.set();
 		this.loose.scale.setScalar(0.0001);
@@ -149,6 +153,24 @@ export interface Job {
 	rim?: boolean;
 }
 
+/** Where a job is done on the planet, if it was measured on a site. */
+function moved({ at, facing, climb }: Job, site: Site): Partial<Job> {
+	const to = ([x, y, z]: Size): Size => {
+		const [px, pz] = put(site, x, z);
+		return [px, y, pz];
+	};
+	return {
+		at: to(at),
+		facing: turned(facing, site),
+		climb: climb && {
+			...climb,
+			facing: turned(climb.facing, site),
+			top: to(climb.top),
+			onto: climb.onto && to(climb.onto)
+		}
+	};
+}
+
 /** A place where one monkey at a time does something. */
 export class Spot {
 	/** Whoever is here now. */
@@ -171,10 +193,15 @@ export class Spot {
 	down = 0;
 	private last = 0;
 
-	constructor(
-		troop: Troop,
-		readonly job: Job
-	) {
+	readonly job: Job;
+	/** What the job is measured from. */
+	readonly base: Object3D;
+
+	constructor(troop: Troop, job: Job) {
+		const { site, base } = troop;
+		if (job.desk) job.desk.on = base;
+		this.base = base;
+		this.job = site ? { ...job, ...moved(job, site) } : job;
 		troop.spots.push(this);
 	}
 
@@ -268,10 +295,11 @@ export interface Trail {
 	ways: string[][];
 }
 
-/** All trails together, joined by the bridges. A point is called `island:point`. */
+/** All trails together, joined by the rocket. A point is called `island:point`. */
 export class Trails {
 	readonly points = new Map<string, Vector3>();
-	private next = new Map<string, Set<string>>();
+	/** The points that can be reached from each, and how far they are. */
+	private next = new Map<string, Map<string, number>>();
 
 	constructor(islands: { id: string; at: Vector3; trail: Trail }[]) {
 		for (const { id, at, trail } of islands) {
@@ -289,13 +317,13 @@ export class Trails {
 	link(from: string, to: string) {
 		for (const name of [from, to])
 			if (!this.points.has(name)) throw new Error(`No trail leads to ${name}`);
-		if (!this.next.has(from)) this.next.set(from, new Set());
-		this.next.get(from)!.add(to);
+		if (!this.next.has(from)) this.next.set(from, new Map());
+		this.next.get(from)!.set(to, far(this.points.get(from)!, this.points.get(to)!));
 	}
 
 	/** Every straight piece of the way, from one point to another. */
 	*links(): Generator<[string, string]> {
-		for (const [from, list] of this.next) for (const to of list) yield [from, to];
+		for (const [from, list] of this.next) for (const to of list.keys()) yield [from, to];
 	}
 
 	/** The points on the shortest way, both ends included, or null if there is none. */
@@ -304,22 +332,22 @@ export class Trails {
 		to: string,
 		blocked: (from: string, to: string) => boolean = () => false
 	): string[] | null {
-		const far = new Map([[from, 0]]);
+		const gone = new Map([[from, 0]]);
 		const back = new Map<string, string>();
 		const open = new Set([from]);
 		while (open.size) {
 			let here = '';
-			for (const name of open) if (!here || far.get(name)! < far.get(here)!) here = name;
+			for (const name of open) if (!here || gone.get(name)! < gone.get(here)!) here = name;
 			if (here === to) {
 				const way = [to];
 				while (way[0] !== from) way.unshift(back.get(way[0])!);
 				return way;
 			}
 			open.delete(here);
-			for (const name of this.next.get(here) ?? []) {
-				const d = far.get(here)! + this.points.get(here)!.distanceTo(this.points.get(name)!);
-				if (d >= (far.get(name) ?? Infinity) || blocked(here, name)) continue;
-				far.set(name, d);
+			for (const [name, long] of this.next.get(here) ?? []) {
+				const d = gone.get(here)! + long;
+				if (d >= (gone.get(name) ?? Infinity) || blocked(here, name)) continue;
+				gone.set(name, d);
 				back.set(name, here);
 				open.add(name);
 			}

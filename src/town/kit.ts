@@ -14,6 +14,7 @@ import {
 	Vector3,
 	type Material
 } from 'three';
+import { depth } from './bend';
 import { bananaShape, ENDS, PEEL } from './banana';
 
 type Turn = [number, number, number];
@@ -336,6 +337,69 @@ export class Batch {
 		return out;
 	}
 
+	/**
+	 * Cuts every face that is long on the ground into shorter ones, because only corners follow the round ground. An
+	 * edge that two faces share is cut at the same place in both.
+	 */
+	fine(most = 0.95) {
+		const old = this.count;
+		const { pos, norm, col } = this;
+		const done = new Batch();
+		type Corner = { p: number[]; n: number[]; c: number[] };
+		const read = (i: number): Corner => ({
+			p: [...pos.subarray(i * 3, i * 3 + 3)],
+			n: [...norm.subarray(i * 4, i * 4 + 4)],
+			c: [...col.subarray(i * 4, i * 4 + 4)]
+		});
+		const mid = (a: Corner, b: Corner): Corner => {
+			const half = (p: number[], q: number[]) => p.map((v, k) => (v + q[k]) / 2);
+			return { p: half(a.p, b.p), n: half(a.n, b.n), c: half(a.c, b.c) };
+		};
+		const long = (a: Corner, b: Corner) => Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]);
+		const put = (corners: Corner[]) => {
+			done.fit(3);
+			for (const { p, n, c } of corners) {
+				done.pos.set(p, done.count * 3);
+				done.norm.set(n, done.count * 4);
+				done.col.set(c, done.count * 4);
+				done.count++;
+			}
+		};
+		const cut = (a: Corner, b: Corner, c: Corner) => {
+			const [ab, bc, ca] = [long(a, b), long(b, c), long(c, a)];
+			const far = Math.max(ab, bc, ca);
+			if (far <= most) return put([a, b, c]);
+			if (far === ab) {
+				const m = mid(a, b);
+				cut(a, m, c);
+				cut(m, b, c);
+			} else if (far === bc) {
+				const m = mid(b, c);
+				cut(a, b, m);
+				cut(a, m, c);
+			} else {
+				const m = mid(c, a);
+				cut(a, b, m);
+				cut(m, b, c);
+			}
+		};
+		for (let i = 0; i < old; i += 3) {
+			const flat = (j: number, k: number) =>
+				Math.hypot(pos[j * 3] - pos[k * 3], pos[j * 3 + 2] - pos[k * 3 + 2]);
+			if (Math.max(flat(i, i + 1), flat(i + 1, i + 2), flat(i + 2, i)) > most)
+				cut(read(i), read(i + 1), read(i + 2));
+			else {
+				done.fit(3);
+				done.pos.set(pos.subarray(i * 3, i * 3 + 9), done.count * 3);
+				done.norm.set(norm.subarray(i * 4, i * 4 + 12), done.count * 4);
+				done.col.set(col.subarray(i * 4, i * 4 + 12), done.count * 4);
+				done.count += 3;
+			}
+		}
+		[this.pos, this.norm, this.col, this.count] = [done.pos, done.norm, done.col, done.count];
+		return this;
+	}
+
 	/** Makes the mesh and empties the batch. */
 	build(material: Material, shadows = true) {
 		const g = new BufferGeometry();
@@ -348,6 +412,8 @@ export class Batch {
 		this.col = new Uint16Array(0);
 		const mesh = new Mesh(g, material);
 		mesh.castShadow = mesh.receiveShadow = shadows;
+		mesh.frustumCulled = false;
+		mesh.customDepthMaterial = depth;
 		return mesh;
 	}
 }

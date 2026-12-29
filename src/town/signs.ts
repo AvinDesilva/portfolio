@@ -1,173 +1,119 @@
 import {
 	CanvasTexture,
-	InstancedMesh,
-	Matrix4,
+	Group,
+	Mesh,
 	MeshBasicMaterial,
+	NearestFilter,
 	PlaneGeometry,
 	SRGBColorSpace,
-	Vector3
+	Vector3,
+	type Camera,
+	type Material
 } from 'three';
-import { ink, LIT, seeded, type Batch } from './kit';
-import { rim } from './land';
-import { bough, strongVine } from './plants';
+import type { Port } from './ferry';
+import { hearts, R, SPACE } from './globe';
+import { Batch, ink, LIT } from './kit';
 
-const WIDE = 5.6;
-const TALL = 1.6;
-/** Height of the middle of a board: just under the grass, against the cliff. */
-const MIDDLE = -1.5;
+const WIDE = 5.2;
+const TALL = 1.25;
+/** How far below the middle of its planet a board hangs. */
+const LOW = R + 2.7;
 
-/** Where a sign hangs, seen from the middle of its island, and which way it faces. */
-export type Hook = [x: number, z: number, turn: number];
+/** How far in front of the middle of its planet, so no plant covers it. How near something is doesn't show otherwise. */
+const NEAR = 14;
 
-/** The name, cut into the wood and painted. `ready` is called when the page's font has loaded. */
+/** The name, painted on the wood. `ready` is called when the page's font has loaded. */
 function painted(name: string, ready: () => void) {
 	const c = document.createElement('canvas');
-	c.width = 1024;
-	c.height = 256;
+	c.width = 256;
+	c.height = 64;
 	const g = c.getContext('2d')!;
 	const map = new CanvasTexture(c);
 	map.colorSpace = SRGBColorSpace;
-	map.anisotropy = 8;
+	map.magFilter = NearestFilter;
 	const write = () => {
 		g.clearRect(0, 0, c.width, c.height);
-		g.font = '750 208px "Gabarito Variable", "Trebuchet MS", sans-serif';
+		g.font = '600 50px "Pixelify Sans Variable", "Trebuchet MS", sans-serif';
 		g.textAlign = 'center';
-		g.textBaseline = 'alphabetic';
 		g.fillStyle = '#2b140b';
-		g.fillText(name, 512, 192, 980);
+		g.fillText(name, 128, 51, 248);
 		g.fillStyle = '#ffe9b8';
-		g.fillText(name, 512, 184, 980);
+		g.fillText(name, 128, 48, 248);
 		map.needsUpdate = true;
 	};
 	write();
-	document.fonts.load('750 100px "Gabarito Variable"', name).then(() => {
+	document.fonts.load('600 50px "Pixelify Sans Variable"', name).then(() => {
 		write();
 		ready();
 	});
 	return new MeshBasicMaterial({ map, transparent: true, depthWrite: false });
 }
 
-/** How far inside the cliff the boughs begin, where there is grass all around the island. */
-const ROOTED = 1.05;
-/** Thickness of the boughs. */
-const BOUGH = 0.12;
-
-/** How far behind a sign the grass is firm enough for a bough, `side` along it. */
-function firm([x, z, turn]: Hook, side: number) {
-	const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-	let back = 0;
-	for (; back < 6; back += 0.05) {
-		const [px, pz] = [x + cos * side - sin * back, z - sin * side - cos * back];
-		if (rim(Math.atan2(pz, px)) - Math.hypot(px, pz) > ROOTED) break;
-	}
-	return back;
-}
-
-/** A bough from the grass out over one end of a sign, and the vines that hold the board there. */
-function holdUp(b: Batch, hook: Hook, s: number) {
-	const post = s * (WIDE / 2 + 0.06);
-	const head = MIDDLE + TALL / 2;
-	const foot = MIDDLE - TALL / 2;
-	const back = firm(hook, post);
-	bough(
-		b,
-		[
-			new Vector3(post - s * 0.25, -0.12, -back),
-			new Vector3(post - s * 0.2, 0.05, -back + 0.35),
-			new Vector3(post - s * 0.05, 0.13, -back * 0.45),
-			new Vector3(post, 0.1, 0),
-			new Vector3(post + s * 0.06, 0.2, 0.4)
-		],
-		BOUGH
-	);
-	/** A point on the way round the bough, or round the post at the end of the frame. */
-	const over = (a: number, z: number) =>
-		new Vector3(post + s * Math.sin(a) * 0.17, 0.1 + Math.cos(a) * 0.17, z);
-	const round = (a: number, y: number) =>
-		new Vector3(post + s * Math.sin(a) * 0.17, y, 0.01 + Math.cos(a) * 0.2);
-	// One winds along the bough, down around the post, and hangs on below the board
-	const long: Vector3[] = [];
-	for (let i = 0; i <= 8; i++) long.push(over(i * 1.4, -0.75 + i * 0.09));
-	const turns = 11;
-	for (let i = 0; i <= turns; i++)
-		long.push(round(0.5 + i * 1.25, head + 0.12 - (i / turns) * (TALL + 0.2)));
-	const end = long[long.length - 1];
-	for (let i = 1; i <= 4; i++)
-		long.push(new Vector3(end.x + Math.sin(i * 1.7) * 0.05, end.y - i * 0.24, end.z * 0.8));
-	strongVine(b, long, 0.042, 0.12, foot);
-	// Two more go straight from the bough to the frame and are tied around both
-	for (const x of [-0.07, 0.09]) {
-		const line = [];
-		for (let i = 0; i <= 5; i++) line.push(over(1 + i * 1.05, x * 1.6));
-		line.push(new Vector3(post + x, -0.25, 0.12), new Vector3(post + x, head + 0.12, 0.14));
-		line.push(new Vector3(post + x, head - 0.12, 0.15), new Vector3(post + x, head - 0.2, 0.05));
-		strongVine(b, line, 0.045, 1, foot);
-	}
-}
-
-/** Wooden boards that hang on vines over the cliff, one for each side an island is seen from. */
-export function hangSigns(
-	b: Batch,
-	glow: Batch,
-	{ name, paint, signs }: { name: string; paint: string; signs: Hook[] }
+/**
+ * The name of a planet on a wooden board that hangs below it from two vines. It faces you however the view is turned, as
+ * the planet spins above it. It hides what is right behind it, so it is only there while all planets are shown.
+ */
+export function sign(
+	id: Port,
+	name: string,
+	paint: string,
+	looks: { space: Material; glow: Material },
+	ready: () => void
 ) {
-	const rand = seeded(name.length * 7);
-	for (const hook of signs) {
-		const [x, z, turn] = hook;
-		b.at(x, 0, z, turn, () => {
-			const foot = MIDDLE - TALL / 2;
-			// Three planks on two battens, in a painted frame
-			for (let i = 0; i < 3; i++)
-				b.box(
-					WIDE + rand() * 0.24,
-					TALL / 3 - 0.03,
-					0.12,
-					[ink.wood, '#9c5a34', ink.wood][i],
-					(rand() - 0.5) * 0.12,
-					foot + (i * TALL) / 3,
-					0
-				);
-			for (const y of [foot - 0.08, foot + TALL - 0.06])
-				b.box(WIDE + 0.36, 0.14, 0.2, paint, 0, y, 0.01);
-			for (const s of [-1, 1]) {
-				b.box(0.16, TALL + 0.1, 0.22, paint, s * (WIDE / 2 + 0.06), foot - 0.05, 0.01);
-				for (const y of [foot - 0.01, foot + TALL + 0.01])
-					b.ball(0.07, ink.gold, s * (WIDE / 2 + 0.06), y, 0.13, 1);
-				holdUp(b, hook, s);
-				// A lantern at each end lights it
-				const end = s * (WIDE / 2 + 0.42);
-				b.box(0.5, 0.07, 0.07, ink.woodDark, s * (WIDE / 2 + 0.26), foot + TALL - 0.2, 0.05);
-				b.cyl(0.05, 0.2, 0.12, ink.bamboo, end, foot + TALL - 0.42, 0.05, 8);
-				glow.cyl(0.14, 0.11, 0.28, LIT, end, foot + TALL - 0.7, 0.05, 8);
-				b.cyl(0.14, 0.14, 0.04, ink.bamboo, end, foot + TALL - 0.74, 0.05, 8);
-			}
-		});
-	}
-}
-
-/** The words on all boards of an island, in one draw. `ready` is called when the page's font has loaded. */
-export function lettering({ name, signs }: { name: string; signs: Hook[] }, ready: () => void) {
-	const mesh = new InstancedMesh(
-		new PlaneGeometry(WIDE * 0.9, (WIDE * 0.9) / 4),
-		painted(name, ready),
-		signs.length
-	);
-	signs.forEach(([x, z, turn], i) =>
-		mesh.setMatrixAt(
-			i,
-			new Matrix4()
-				.makeRotationY(turn)
-				.setPosition(x + Math.sin(turn) * 0.075, MIDDLE, z + Math.cos(turn) * 0.075)
-		)
-	);
-	return mesh;
-}
-
-/** Larger than the boards, so that a finger finds them. */
-export function signTargets(b: Batch, hooks: Hook[]) {
-	for (const [x, z, turn] of hooks)
-		b.at(x, 0, z, turn, () =>
-			b.box(WIDE + 1, TALL + 0.9, 0.5, '#fff', 0, MIDDLE - TALL / 2 - 0.4, 0)
+	const b = new Batch();
+	const shine = new Batch();
+	for (let i = 0; i < 3; i++)
+		b.box(
+			WIDE + [0.1, 0.22, 0][i],
+			TALL / 3 - 0.03,
+			0.12,
+			['#8a4b2b', '#9c5a34', '#8a4b2b'][i],
+			0,
+			(i * TALL) / 3 - TALL / 2,
+			0
 		);
-	return b;
+	for (const y of [-TALL / 2 - 0.09, TALL / 2 - 0.05])
+		b.box(WIDE + 0.3, 0.13, 0.2, paint, 0, y, 0.01);
+	for (const s of [-1, 1]) {
+		const x = s * (WIDE / 2 + 0.05);
+		b.box(0.15, TALL + 0.1, 0.22, paint, x, -TALL / 2 - 0.05, 0.01);
+		// Vines, up into the ground of the planet
+		const top = LOW - Math.sqrt(R ** 2 - x ** 2) + 0.5;
+		let from = [x, TALL / 2 - 0.2, 0] as [number, number, number];
+		for (let i = 1; i <= 7; i++) {
+			const y = TALL / 2 - 0.2 + ((top - TALL / 2 + 0.2) * i) / 7;
+			const to: typeof from = [x + Math.sin(i * 1.8) * 0.07, y, Math.cos(i * 1.8) * 0.07];
+			b.rod(from, to, 0.05, ink.leafDark, 5);
+			if (i % 2) b.ball(0.13, ink.leaf, to[0] + s * 0.1, to[1] - 0.06, to[2], 0);
+			from = to;
+		}
+		const end = x + s * 0.36;
+		b.box(0.46, 0.07, 0.07, ink.woodDark, x + s * 0.2, TALL / 2 - 0.24, 0.03);
+		b.cyl(0.05, 0.2, 0.12, ink.bamboo, end, TALL / 2 - 0.42, 0.05, 6);
+		shine.cyl(0.14, 0.11, 0.28, LIT, end, TALL / 2 - 0.7, 0.05, 6);
+	}
+	const words = new Mesh(new PlaneGeometry(4.6, 1.15), painted(name, ready));
+	words.frustumCulled = false;
+	const wood = b.build(looks.space, false);
+	const lamps = shine.build(looks.glow, false);
+	const board = new Group();
+	board.add(wood, lamps);
+	const down = new Vector3();
+	return {
+		board,
+		words,
+		/** Hangs it below its planet, as seen by this camera. */
+		turn(camera: Camera, size: number) {
+			down.set(0, -LOW, NEAR).applyQuaternion(camera.quaternion).add(hearts[id]);
+			board.visible = words.visible = size > 0.01;
+			for (const one of [board, words]) {
+				one.position.copy(down);
+				one.quaternion.copy(camera.quaternion);
+				one.scale.setScalar(size);
+			}
+			board.position.z += SPACE;
+			// Drawn by a plain material, which knows nothing of the flat maps
+			words.translateZ(0.12);
+		}
+	};
 }

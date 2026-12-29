@@ -129,6 +129,7 @@ export class Monkey extends Creature {
 	private clothes: Object3D;
 	private shade: Object3D;
 	private hat: boolean;
+	private hatOn = 0;
 	private lids: Object3D;
 	private jaw: Object3D;
 	/** How wide the mouth is open, from 0 to 1. */
@@ -160,14 +161,19 @@ export class Monkey extends Creature {
 
 	constructor(troop: Troop, look: Look) {
 		super(troop);
-		const { fur, face = '#f9b183', top, bib, cap } = look;
+		const { fur, face = '#f9b183', cap } = look;
+		// The colour it used to wear becomes the trim of its suit
+		const trim = look.bib ?? look.top ?? look.cap ?? '#ef9a34';
+		const suit = '#e9edf5';
+		const top: string | undefined = suit;
+		const bib: string | undefined = undefined;
 		this.root.add(this.body);
 		this.body.position.y = HIPS;
 		// A short round body
 		this.clothes = this.joint(this.body, 0, COLLAR);
 		if (top) this.hang('shirt', this.clothes, top, [1, 1, 0.88], [0, -COLLAR, 0]);
 		else this.hang('torso', this.body, fur, [1.3, 0.36, 1.14], [0, -0.05, 0]);
-		this.hang('bead', this.body, bib ?? fur, [0.27, 0.13, 0.24], [0, -0.03, 0]);
+		this.hang('bead', this.body, suit, [0.27, 0.13, 0.24], [0, -0.03, 0]);
 		if (bib) {
 			this.hang('waist', this.clothes, bib, [1, 1, 0.88], [0, -COLLAR, 0]);
 			this.hang('bib', this.clothes, bib, [1, 1, 0.88], [0, -COLLAR, 0]);
@@ -181,12 +187,21 @@ export class Monkey extends Creature {
 				);
 		} else if (!top) this.hang('dot', this.body, face, [0.18, 0.15, 0.108], [0, 0.1, 0.168]);
 
+		this.hang('ring', this.clothes, trim, [0.24, 0.23, 0.3], [0, -0.3, 0], [Math.PI / 2, 0, 0]);
+		this.hang('ring', this.body, '#8f9bb0', [0.2, 0.2, 0.24], [0, 0.35, 0], [Math.PI / 2, 0, 0]);
+		this.hang('box', this.body, '#3b4a66', [0.17, 0.11, 0.05], [0, 0.14, 0.235]);
+		this.hang('spark', this.body, '#58f0c8', [0.045, 0.045, 0.03], [-0.04, 0.15, 0.255]);
+		this.hang('spark', this.body, '#ff5a5a', [0.045, 0.045, 0.03], [0.04, 0.15, 0.255]);
+		this.hang('pack', this.body, '#c6cede', [0.34, 0.36, 0.14], [0, 0.13, -0.29]);
+		this.hang('pack', this.body, trim, [0.35, 0.07, 0.15], [0, 0.2, -0.29]);
+
 		// A big head: heart-shaped face in one piece, open smile and very large round ears
 		const { head } = this;
 		head.position.y = 0.33;
 		head.scale.setScalar(1.05);
 		this.body.add(head);
 		this.hang('skull', head, fur, SKULL.size, SKULL.at);
+		this.hang('helmet', head, '#ffffff', [0.63, 0.5, 0.5], [0, 0.27, 0.02]);
 		this.hang('face', head, face, [1, 1, 1]);
 		// The mouth hangs from its upper edge, and the eyelids from the top of the eyes, so both can shut.
 		this.jaw = this.joint(head, ...MOUTH.at);
@@ -225,7 +240,9 @@ export class Monkey extends Creature {
 		}
 		this.hat = !!cap;
 		const { x, y, z } = CROWN[cap ? 'hat' : 'hair'];
+		if (cap) this.hatOn = 0.27;
 		const crown = (this.crown = this.joint(head, x, y, z));
+		void bib;
 		if (cap) {
 			// Pushed back, so the eyes show from above
 			const lean: Size = [-0.27, 0, 0];
@@ -242,12 +259,12 @@ export class Monkey extends Creature {
 		this.tail.scale.setScalar(1.15);
 		const shape = look.tail ?? TAILS[(troop.animals.length + 2) % TAILS.length];
 		const long: Size = [1.1, 1.25, 1.1];
-		this.hang(shape, this.tail, fur, long);
+		this.hang(shape, this.tail, suit, long);
 		if (shape === 'tailWave')
 			this.hang(
 				'dot',
 				this.tail,
-				look.mane ?? fur,
+				trim,
 				[0.09, 0.13, 0.09],
 				[0, TUFT[0] * long[1], TUFT[1] * long[2]],
 				[-0.8, 0, 0]
@@ -275,12 +292,12 @@ export class Monkey extends Creature {
 			});
 			return [0, 1, 2].map((k) => [pairs[0][k], pairs[1][k]]) as [Object3D, Object3D][];
 		};
-		[this.arms, this.elbows, this.hands] = joints(0.22, 0.25, ARM, 0.1, fur, fur);
+		[this.arms, this.elbows, this.hands] = joints(0.22, 0.25, ARM, 0.1, suit, suit);
 		if (top) for (const a of this.arms) this.hang('sleeve', a, top, [1, 1, 1]);
-		[this.hips, this.knees, this.ankles] = joints(0.12, 0, 0.15, 0.15, bib ?? fur, bib ?? fur);
+		[this.hips, this.knees, this.ankles] = joints(0.12, 0, 0.15, 0.15, suit, suit);
 		// Long arms end in big hands, short legs in big feet.
-		for (const h of this.hands) this.hang('dot', h, face, [0.105, 0.115, 0.1]);
-		for (const a of this.ankles) this.hang('dot', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
+		for (const h of this.hands) this.hang('dot', h, trim, [0.105, 0.115, 0.1]);
+		for (const a of this.ankles) this.hang('dot', a, trim, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
 		this.shade = this.joint(this.root, 0, 0.02, 0);
 		this.hang('shade', this.shade, '#041a2b', [1, 1, 1]);
 		this.rest();
@@ -366,7 +383,7 @@ export class Monkey extends Creature {
 		const side = limit(behind.x * 2.5, 0.35) + flick * (which ? 1 : -1) * 0.5;
 		if (hat) {
 			// A hat sits loose: it hops off the head a little and rocks
-			crown.position.y = CROWN.hat.y + Math.max(0, bounce * 0.13 + this.perked * 0.02);
+			crown.position.y = CROWN.hat.y + this.hatOn + Math.max(0, bounce * 0.13 + this.perked * 0.02);
 			crown.rotation.set(swept * 0.3 - this.perked * 0.05, 0, -side * 0.35);
 		} else {
 			// Hair is soft: it stretches, bends after the head, stands up with the ears and lies back with them

@@ -52,8 +52,8 @@ interface Options {
 /** Turning, tilting and zooming by touch, mouse, wheel and trackpad. */
 export function createControls(o: Options) {
 	const { stage, canvas } = o;
-	/** What the visitor has changed by hand, on top of the view for this place. x, y and z move the point in the middle. */
-	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 };
+	/** What the visitor has changed by hand, on top of the view for this place. x and y move it over the screen, in measures of the world. */
+	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 };
 	/** How fast the islands still turn after letting go. */
 	let glide = 0;
 	const gliding = () => Math.abs(glide) > 0.02;
@@ -288,7 +288,7 @@ export function createControls(o: Options) {
 		reset() {
 			halt();
 			clearTimeout(tap.timer);
-			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 });
+			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 });
 		}
 	};
 }

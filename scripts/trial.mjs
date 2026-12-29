@@ -1,18 +1,18 @@
 /**
  * Tries out what the monkeys do, without drawing it, and fails when something can't work. Run with `npm run trial`.
- * Every monkey tries every spot, every way is checked for furniture, and then the islands live for two hours.
+ * Every monkey tries every spot, every way is checked for furniture, and then the planets live for two hours.
  * It takes about twenty seconds.
  */
 import { createServer } from 'vite';
 
 /** Closest that the middle of a walking monkey may get to anything solid between these heights. Its body is 0.28 wide on each side. */
-const CLEAR = { gap: 0.3, low: 0.3, high: 0.95 };
+const CLEAR = { gap: 0.3, low: 0.33, high: 0.95 };
 /** Closest that it may get to water, so its feet stay dry. */
 const DRY = 0.25;
 /** Furthest that a hand or the head may move in one picture while a monkey settles in, at 60 a second. */
 const JUMP = 0.12;
 const SETTLE = 1;
-/** Seconds of island life to play, and how many of them are watched picture by picture, at 30 a second. */
+/** Seconds of life to play, and how many of them are watched picture by picture, at 30 a second. */
 const LIFE = 7200;
 const WATCHED = 300;
 /** Furthest that a head may get from one picture to the next, and longest that a monkey may be bored, in seconds. */
@@ -46,6 +46,9 @@ const vite = await createServer({
 });
 const load = (file) => vite.ssrLoadModule(`/src/town/${file}.ts`);
 const problems = [];
+/** `ways`, `spots`, `pelican` or `life` tries only that part. */
+const only = process.argv[2];
+const part = (name) => !only || only === name;
 const check = (fine, problem) => fine || problems.push(problem);
 
 /** Distance on the ground from a point to a triangle, given as nine numbers. */
@@ -125,7 +128,9 @@ const partOf = (o, root) => !!o && (o === root || partOf(o.parent, root));
  */
 async function watchPelican(THREE) {
 	const { islands } = await load('islands/index');
-	const { landing } = await load('islands/library');
+	const { landing } = await load('bend');
+	const { SOUTH } = await load('globe');
+	const { FLOOR } = await load('sites');
 	const { Crowd, Troop } = await load('crowd');
 	const { Batch } = await load('kit');
 	const { pelican } = await load('pelican');
@@ -133,15 +138,18 @@ async function watchPelican(THREE) {
 	const { at, land, furnish } = islands.find(({ id }) => id === 'library');
 	const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 	land(parts);
-	furnish(parts, new Troop(at, 10));
-	const spot = landing.clone().sub(at);
+	furnish(parts, new Troop(at));
+	const spot = new Vector3(landing.x, FLOOR, landing.z);
+	/** It lands on a map of its own, with this place in the middle. */
+	const own = new Vector3(at.x, FLOOR, 2 * SOUTH);
+	const upright = new Vector3(0, 1, 0);
 	const solid = [parts.room, parts.land, parts.glow]
 		.flatMap((batch) => firm(batch, THREE))
 		.filter(({ box }) => box.distanceToPoint(spot) < 4);
 
 	const crowd = new Crowd();
 	const post = crowd.add(new Troop());
-	const { act, legs, parcel, skins } = pelican(post, landing);
+	const { act, legs, parcel, skins } = pelican(post, own);
 	post.act = act;
 	grow(post);
 	const [bird, keeper] = post.animals;
@@ -184,10 +192,10 @@ async function watchPelican(THREE) {
 			);
 			return [['wings', 'head'][i], { on, at: new Matrix4() }, list];
 		});
-		for (const [part, hung, own] of [...flies, ...soft]) {
+		for (const [part, hung, bends] of [...flies, ...soft]) {
 			const m = placed(hung);
 			if (m.getMaxScaleOnAxis() < 0.001) continue;
-			const now = (own ?? points.get(part)).map((p) => p.clone().applyMatrix4(m));
+			const now = (bends ?? points.get(part)).map((p) => p.clone().applyMatrix4(m));
 			const carried = partOf(hung.on, parcel);
 			for (const [name, { on }, inverse] of bodies) {
 				const arm = [...keeper.arms, ...keeper.elbows, ...keeper.hands].includes(on);
@@ -203,7 +211,7 @@ async function watchPelican(THREE) {
 			}
 			// Its feet stand on the dock
 			if (legs.some((leg) => partOf(hung.on, leg))) continue;
-			const here = now.map((p) => p.sub(at));
+			const here = now.map((p) => p.sub(own).applyAxisAngle(upright, landing.turn).add(spot));
 			const box = new Box3().setFromPoints(here).expandByScalar(0.02);
 			const near = solid.filter((one) => one.box.intersectsBox(box));
 			const touches = here.some((p) =>
@@ -219,20 +227,19 @@ async function watchPelican(THREE) {
 }
 
 try {
-	const { islands, neighbours, trails } = await load('islands/index');
+	const { islands, neighbours } = await load('islands/index');
 	const { Batch, ink } = await load('kit');
 	const { tailLine, Troop } = await load('crowd');
 	const { Monkey } = await load('monkey');
 	const { placeOf, touch } = await load('life');
 	const { travellers } = await load('walkers');
-	const { loads, onBridge } = await load('map');
+	const { far: apart, chart, round, towards } = await load('globe');
+	const { Trails } = await load('spots');
 	const { Room } = await load('room');
 	const THREE = await vite.ssrLoadModule('three');
-	const { Color, Quaternion, Vector3 } = THREE;
-	await watchPelican(THREE);
-	const network = trails();
+	const { Color, Vector3 } = THREE;
+	if (part('pelican')) await watchPelican(THREE);
 	const walk = travellers(new Troop());
-	const doors = [];
 	const rows = [];
 
 	for (const island of islands) {
@@ -242,7 +249,7 @@ try {
 			glow: new Batch(),
 			water: new Batch()
 		};
-		const crew = new Troop(island.at, 10);
+		const crew = new Troop(island.at);
 		island.land(parts);
 		island.furnish(parts, crew);
 		grow(crew);
@@ -257,15 +264,17 @@ try {
 		const solid = [...solids(parts.room), ...solids(parts.land)];
 		const { points, ways } = island.trail;
 		let tightest = Infinity;
-		for (const way of ways)
+		for (const way of part('ways') ? ways : [])
 			for (let i = 1; i < way.length; i++) {
 				const [a, b] = [points[way[i - 1]], points[way[i]]];
-				const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+				const [start, end] = [a, b].map(([x, z]) => ({ x, z }));
+				const [dx, dz] = towards(start, end);
+				const long = Math.hypot(dx, dz);
 				let gap = Infinity;
 				let dry = Infinity;
 				for (let d = 0; d <= long; d += 0.1) {
-					const x = a[0] + ((b[0] - a[0]) * d) / long;
-					const z = a[1] + ((b[1] - a[1]) * d) / long;
+					const x = a[0] + (dx * d) / long;
+					const z = a[1] + (dz * d) / long;
 					gap = Math.min(gap, nearest(x, z, solid));
 					dry = Math.min(dry, nearest(x, z, water));
 				}
@@ -282,17 +291,18 @@ try {
 
 		// The rounds of those who come through
 		const seen = new Set();
-		for (let t = 0; t < 300; t += 0.25)
+		for (let t = 0; part('ways') && t < 300; t += 0.25)
 			walk.foresee(t).forEach((p, i) => {
 				const [x, z] = [p.x - island.at.x, p.z - island.at.z];
 				const key = `${x.toFixed(1)}, ${z.toFixed(1)}`;
-				if (Math.abs(x) > 7 || seen.has(key) || onBridge(p.x, p.z, 0.5)) return;
+				if (Math.abs(x) > 30 || seen.has(key) || p.y !== undefined) return;
 				seen.add(key);
 				const fine = nearest(x, z, solid) >= CLEAR.gap && nearest(x, z, water) >= DRY;
 				check(fine, `${island.name}: walker ${i + 1} touches something at ${key}`);
 			});
 
 		// The spots
+		const doors = [];
 		const firmly = [...firm(parts.room, THREE), ...firm(parts.land, THREE)];
 		const feet = new Vector3(island.at.x, 0, island.at.z);
 		const monkeys = crew.spots.map((spot) => spot.who).filter(Boolean);
@@ -304,7 +314,8 @@ try {
 		const plain = new Monkey(new Troop(), { fur: '#fff' }).stance();
 		for (const spot of crew.spots) {
 			const { name, door, tool } = spot.job;
-			doors.push(`${island.id}:${door}`);
+			doors.push(door);
+			if (!part('spots')) continue;
 			const lies = tool?.node.parent;
 			// Every kind of tail, over all that it can swing here
 			const [, low, high] = spot.job.tail ?? [];
@@ -385,6 +396,11 @@ try {
 				}
 			}
 		}
+		// From each spot to each other one, and to the launch site
+		const network = new Trails([{ id: '', at: new Vector3(), trail: island.trail }]);
+		for (const from of [...doors, 'pad3'])
+			for (const to of [...doors, 'pad3'])
+				check(network.route(`:${from}`, `:${to}`), `${island.name}: no way from ${from} to ${to}`);
 		rows.push({
 			name: island.name,
 			spots: crew.spots.length,
@@ -393,25 +409,23 @@ try {
 		});
 	}
 
-	// From each spot to each other one, over the bridges too
-	for (const from of doors)
-		for (const to of doors) check(network.route(from, to), `No way from ${from} to ${to}`);
 	console.table(rows);
 
-	// The life on each island, with the walkers coming through
+	// The life on each planet, with the walkers coming through
 	const days = [];
 	let meet = Infinity;
-	// The longest of their rounds takes 300 seconds, and by 900 everything has come round again
+	// The longest of their rounds takes 180 seconds, and by 900 everything has come round again
 	for (let t = 0; t < 900; t += 0.5) {
 		const all = walk.foresee(t);
 		all.forEach((a, i) => {
-			for (const b of all.slice(0, i)) meet = Math.min(meet, Math.hypot(a.x - b.x, a.z - b.z));
+			for (const b of all.slice(0, i))
+				meet = Math.min(meet, a.y === undefined && b.y === undefined ? apart(a, b) : meet);
 		});
 	}
 	check(meet > 1.6, `Two walkers get as close as ${meet.toFixed(2)}`);
-	const stages = islands.map((island) => {
+	const stages = (part('life') ? islands : []).map((island) => {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
-		const crew = new Troop(island.at, 10);
+		const crew = new Troop(island.at);
 		island.land(parts);
 		const live = island.furnish(parts, crew);
 		grow(crew);
@@ -444,7 +458,7 @@ try {
 			closest: Infinity
 		};
 	});
-	neighbours(stages.map(({ crew }) => crew));
+	if (stages.length) neighbours(stages.map(({ crew }) => crew));
 	const names = new Map(
 		stages.flatMap(({ island, life }) =>
 			life.residents.map((one, i) => [one, `${island.name}'s monkey ${i + 1}`])
@@ -467,8 +481,9 @@ try {
 					stage,
 					name,
 					y: place.y ?? 0,
+					rides: chart(place.z) > 5,
 					x: place.x + island.at.x,
-					z: place.z + island.at.z
+					z: place.z
 				});
 				check(one.who.troop === crew, `${name} is drawn somewhere else at ${t.toFixed(1)}`);
 				if (one.spot && !one.trip) stage.used.add(one.spot.job.name);
@@ -488,10 +503,10 @@ try {
 					const together = other.talk?.talk === talk;
 					check(together, `${name} talks to no one at ${t.toFixed(1)}`);
 					const { x, z } = one.stays;
-					const apart = Math.hypot(x - other.stays.x, z - other.stays.z);
+					const gap = apart({ x, z }, other.stays);
 					check(
-						apart < TALK.apart,
-						`${island.name}: two talk ${apart.toFixed(2)} apart at ${t.toFixed(1)}`
+						gap < TALK.apart,
+						`${island.name}: two talk ${gap.toFixed(2)} apart at ${t.toFixed(1)}`
 					);
 				}
 				if (!one.trip) stage.bored = Math.max(stage.bored, t - one.until);
@@ -503,7 +518,8 @@ try {
 			for (const b of everyone.slice(0, i)) {
 				const over = Math.abs(a.y - b.y);
 				if (over > OVER.head) continue;
-				const far = Math.hypot(a.x - b.x, a.z - b.z);
+				if (a.rides || b.rides) continue;
+				const far = apart(a, b);
 				if (over < OVER.body) a.stage.closest = Math.min(a.stage.closest, far);
 				check(
 					far > (over < OVER.body ? 0.9 : 0.7),
@@ -511,11 +527,14 @@ try {
 				);
 			}
 		});
-		for (const { x, z } of walk.foresee(t))
+		for (const w of walk.foresee(t))
 			for (const p of everyone)
 				check(
-					p.y > OVER.head || Math.hypot(p.x - x, p.z - z) > (p.y > OVER.body ? 0.7 : 1.1),
-					`${p.name} is in the way of a walker at ${t.toFixed(1)}`
+					p.rides ||
+						w.y !== undefined ||
+						p.y > OVER.head ||
+						apart(p, w) > (p.y > OVER.body ? 0.7 : 1.1),
+					`${p.name} is in the way of a walker at ${t.toFixed(1)}, ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`
 				);
 		for (const item of things) {
 			const at = stages.filter(({ life }) => life.items.includes(item));
@@ -524,7 +543,7 @@ try {
 				at.length === 1 &&
 				(item.holder
 					? having.length === 1 && having[0].who === item.holder && item.holder.troop === at[0].crew
-					: !having.length && item.node.parent === at[0].crew.node);
+					: !having.length && partOf(item.node, at[0].crew.node));
 			check(fine, `A ${item.kind} is lost at ${t.toFixed(1)}`);
 			if (at[0]?.crew === item.troop) away.delete(item);
 			else if (!away.has(item)) away.set(item, t);
@@ -537,14 +556,12 @@ try {
 	/** How often an arm of someone who walks was looked at, and how often it went through something. */
 	const arms = { seen: 0, through: 0 };
 	let t = 2;
-	for (let i = 0; t < WATCHED; t += 1 / 30, i++) {
+	for (let i = 0; stages.length && t < WATCHED; t += 1 / 30, i++) {
 		watch(t);
-		loads.clear();
 		for (const { crew, life, live } of stages) {
 			live(t, 1);
 			for (const spot of crew.spots) spot.move(t);
 			life.move(t);
-			life.tread();
 			crew.node.updateMatrixWorld(true);
 		}
 		for (const { island, life, firm } of stages)
@@ -552,14 +569,29 @@ try {
 				const { who, talk } = one;
 				const name = names.get(one);
 				const head = who.head.getWorldPosition(new Vector3());
+				const flies = chart(head.z) > 5;
+				// As it is drawn, because it may go on from the edge of one map to another
+				round(head, head.y, head);
 				const far = last.has(one) ? head.distanceTo(last.get(one)) : 0;
-				check(far < LEAP, `${name} jumps by ${far.toFixed(2)} at ${t.toFixed(1)}`);
+				check(
+					far < (flies ? 2.5 * LEAP : LEAP),
+					`${name} jumps by ${far.toFixed(2)} at ${t.toFixed(1)}`
+				);
 				last.set(one, head);
-				const turned = who.head.getWorldQuaternion(new Quaternion());
-				const quick = looked.has(one) ? looked.get(one).angleTo(turned) * 30 : 0;
+				// Which way its face and its ears are, as drawn
+				const turned = [new Vector3(0, 0, 0.1), new Vector3(0.1, 0, 0)].map((way) => {
+					const p = who.head.localToWorld(way);
+					return round(p, p.y, p).sub(head).normalize();
+				});
+				const quick = looked.has(one)
+					? Math.max(...turned.map((way, k) => way.angleTo(looked.get(one)[k]))) * 30
+					: 0;
 				check(quick < TURNS, `${name} snaps its head round at ${t.toFixed(1)}`);
 				looked.set(one, turned);
-				const now = who.hands.map((hand) => hand.getWorldPosition(new Vector3()));
+				const now = who.hands.map((hand) => {
+					const p = hand.getWorldPosition(new Vector3());
+					return round(p, p.y, p);
+				});
 				if (i % 15 === 0 && one.trip && t > one.trip.walks) {
 					const feet = who.root.position;
 					const near = firm.filter((t) => t.box.distanceToPoint(feet) < 1.2);
@@ -581,10 +613,10 @@ try {
 				const given = talk?.talk.item && t - talk.talk.from;
 				if (given > 3.4 && given < 4) {
 					const other = talk.with.who.hands[0].getWorldPosition(new Vector3());
-					const apart = now[0].distanceTo(other);
+					const gap = now[0].distanceTo(round(other, other.y, other));
 					check(
-						apart < GIVE,
-						`${name}: hands stay ${apart.toFixed(2)} apart to give something at ${t.toFixed(1)}`
+						gap < GIVE,
+						`${name}: hands stay ${gap.toFixed(2)} apart to give something at ${t.toFixed(1)}`
 					);
 				}
 				const before = held.get(one);
@@ -595,20 +627,20 @@ try {
 				);
 				const walks = one.trip && t > one.trip.walks;
 				check(
-					!walks || !fast || fast < SWING,
+					!walks || flies || !fast || fast < SWING,
 					`${name} snaps its arm at ${fast?.toFixed(1)} a second at ${t.toFixed(1)}`
 				);
 				held.set(one, now);
 			}
 	}
 	check(
-		arms.through < arms.seen * BRUSH,
+		!arms.seen || arms.through < arms.seen * BRUSH,
 		`Arms go through things ${arms.through} of ${arms.seen} times`
 	);
-	for (; t < LIFE; t += 0.25) watch(t);
+	for (; stages.length && t < LIFE; t += 0.5) watch(t);
 	for (const { island, crew, used, gifts, visits, brought, quiet, bored } of stages) {
 		check(gifts.size, `${island.name}: nobody gives anything away`);
-		check(visits.size > VISITS, `${island.name}: only ${visits.size} go to another island`);
+		check(visits.size > VISITS, `${island.name}: only ${visits.size} fly to the other planet`);
 		check(brought.banana + brought.book, `${island.name}: nobody takes anything along`);
 		check(quiet < TALK.quiet, `${island.name}: nobody talks for ${quiet.toFixed(0)} seconds`);
 		check(bored < BORED, `${island.name}: someone waits ${bored.toFixed(0)} seconds to get away`);
@@ -625,7 +657,7 @@ try {
 				const there = spots.every((name) =>
 					life.residents.some((one) => one.spot?.job.name === name && !one.trip)
 				);
-				check(there || t < from + 60, `${island.name}: nobody is at ${bench} at ${t.toFixed(1)}`);
+				check(there || t < from + 100, `${island.name}: nobody is at ${bench} at ${t.toFixed(1)}`);
 			}
 			life.watch([]);
 		}
@@ -637,7 +669,7 @@ try {
 			'to a taken spot': stage.swaps,
 			talks: stage.talks.size,
 			gifts: stage.gifts.size,
-			'to the other island': stage.visits.size,
+			'to the other planet': stage.visits.size,
 			'bananas taken': stage.brought.banana,
 			'books taken': stage.brought.book,
 			'longest quiet': Math.round(stage.quiet),

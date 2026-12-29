@@ -323,7 +323,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 	};
 
 	const keeper = new Monkey(crew, { fur: '#a2673a', top: '#3b8f96', cap: ink.navy });
-	keeper.place(spot.x - 0.55, spot.y, spot.z + 1.65, FACING + Math.PI);
+	keeper.place(spot.x - 0.55, spot.y, spot.z + 1.95, FACING + Math.PI);
 	const held = joint(keeper.body);
 	books(held);
 	const chest = new Vector3(0, 0.12, 0.55);
@@ -353,7 +353,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 		keeper.body.rotation.x = gust * -0.4;
 		// Steps back as the bird turns round, and comes up again once it has gone.
 		const off = ramp(t, BACK.from, BACK.long) * (1 - ramp(t, AWAY - 2, 1.6));
-		keeper.root.position.z = spot.z + 1.65 + off * ROOM;
+		keeper.root.position.z = spot.z + 1.95 + off * ROOM;
 		keeper.stride((-off * ROOM) / PACE);
 		keeper.body.position.y -= gust * 0.22;
 

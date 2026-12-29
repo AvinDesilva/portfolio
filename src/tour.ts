@@ -94,7 +94,7 @@ const draw = ({ from, to, hand, r, quick, stay }: Beat) => {
 };
 
 /**
- * On the first visit, a see-through hand, or a mouse on a computer, shows one gesture at a time over darkened islands, sliding between two dots. Each step waits until the
+ * On the first visit, a see-through hand, or a mouse on a computer, shows one gesture at a time over darkened planets, sliding between two dots. Each step waits until the
  * visitor has made its gesture. The steps are in index.html. `done` is called at the end, but not when it is skipped.
  */
 export function createTour(stage: HTMLElement, done: () => void) {
@@ -138,7 +138,7 @@ export function createTour(stage: HTMLElement, done: () => void) {
 	addEventListener('keydown', (e) => {
 		if (e.key === 'Escape' && at >= 0) stop();
 	});
-	// It gets lighter while the islands are being moved, so you see what your gesture does.
+	// It gets lighter while the planets are being moved, so you see what your gesture does.
 	stage.addEventListener('pointerdown', () => box.classList.add('trying'));
 	for (const end of ['pointerup', 'pointercancel'])
 		addEventListener(end, () => box.classList.remove('trying'));
@@ -159,7 +159,7 @@ export function createTour(stage: HTMLElement, done: () => void) {
 			// With a mouse, one step stands for turning and tilting.
 			const asked = beats[what] ? what : 'turn';
 			if (step?.dataset.gesture !== asked || box.classList.contains('did')) return;
-			// Hidden while an island is open or everything is still rising
+			// Hidden while an planet is open or everything is still rising
 			if (!box.offsetParent && getComputedStyle(box).display === 'none') return;
 			box.classList.add('did');
 			timer = window.setTimeout(() => {
