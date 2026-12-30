@@ -8,6 +8,12 @@ const CLOSER = 2;
 const DRAG = 3.2;
 /** A scroll that pauses this long, in milliseconds, is over. */
 const SCROLLED = 160;
+/** How far you can zoom out and in. */
+const ZOOM = [0.7, 5] as const;
+/** Two fingers that move together are never exactly as far apart, so they have to come this much closer to zoom out. */
+const SLACK = 1.08;
+/** How far a view that is zoomed this much may be from its middle. Zooming in on one point moves it just as far. */
+const away = (zoom: number) => Math.max(0, 1 - 1 / zoom);
 
 /**
  * Whether a scroll comes from two fingers on a trackpad. A mouse wheel goes round in clicks of 120. A trackpad slides by
@@ -35,6 +41,10 @@ interface Options {
 	middle: () => { cx: number; cy: number };
 	/** Moves the islands over the screen by this many pixels, by changing what is in the middle. */
 	slide: (x: number, y: number) => void;
+	/** Brings the view back towards its middle, and leaves this much of the way there. */
+	homeward: (left: number) => void;
+	/** Two quick taps here. Says whether that did something. If not, it zooms in. */
+	onDouble: (e: PointerEvent) => boolean;
 	/** Says what a tap here does, if anything. It is done once it is sure that no second tap follows. */
 	onTap: (e: PointerEvent) => (() => void) | null;
 	/** How far the view can be tilted by hand, down and up. */
@@ -94,15 +104,45 @@ export function createControls(o: Options) {
 		hand.tilt = tilt;
 		return by;
 	};
+	/** Which way two fingers are zooming, and how far they have got that way. */
+	const pinch = { out: false, end: 1 };
+	/** Whether the last thing done was zooming out. */
+	let leaving = false;
+	/** Whether going to this zoom is zooming out, and not only two fingers that tremble. */
+	const goesOut = (zoom: number) => {
+		if (!fingers.size) return zoom < hand.zoom;
+		const { out, end } = pinch;
+		if (out ? zoom < end : zoom > end) pinch.end = zoom;
+		else if (out ? zoom > end * SLACK : zoom < end / SLACK)
+			Object.assign(pinch, { out: !out, end: zoom });
+		return pinch.out && pinch.end === zoom && zoom < hand.zoom;
+	};
+	/**
+	 * Zooming in keeps whatever is under the pointer there. Zooming out goes back the way that led in, whatever has been
+	 * done since, so it always ends with everything in the middle.
+	 */
 	const zoomAt = (x: number, y: number, by: number) => {
-		const zoom = clamp(hand.zoom * by, 0.7, 5);
+		const zoom = clamp(hand.zoom * by, ...ZOOM);
 		const ratio = zoom / hand.zoom;
+		made.zoom += Math.log(ratio);
+		if (goesOut(zoom)) {
+			// Never all at once, for someone who has moved the view while it was hardly zoomed in
+			const left = Math.max(away(zoom) / (away(hand.zoom) || 1), ratio ** 6);
+			hand.zoom = zoom;
+			leaving = true;
+			o.homeward(left);
+			return;
+		}
+		if (ratio > 1 && !pinch.out) leaving = false;
+		hand.zoom = zoom;
 		const middle = o.middle();
 		const box = canvas.getBoundingClientRect();
-		made.zoom += Math.log(ratio);
-		hand.zoom = zoom;
-		// Whatever is under the pointer stays there.
 		o.slide((middle.cx - (x - box.left)) * (ratio - 1), (middle.cy - (y - box.top)) * (ratio - 1));
+	};
+	/** After zooming out to where everything is in view, the last bit of the way back goes by itself. */
+	const arrive = () => {
+		if (leaving && hand.zoom < SLACK) o.homeward(0);
+		leaving = false;
 	};
 	stage.addEventListener('pointerdown', (e) => {
 		if (e.pointerType === 'mouse' && e.button && e.button !== 2) return;
@@ -111,7 +151,9 @@ export function createControls(o: Options) {
 			stage.classList.toggle('pulling', pull.now);
 			moved = false;
 			start0 = { x: e.clientX, y: e.clientY };
+			leaving = false;
 		} else moved = true;
+		Object.assign(pinch, { out: false, end: hand.zoom });
 		fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 		halt();
 		clearTimeout(tap.timer);
@@ -167,7 +209,9 @@ export function createControls(o: Options) {
 			const { clientX: x, clientY: y, timeStamp: time } = e;
 			if (time - tap.time < DOUBLE.wait && Math.hypot(x - tap.x, y - tap.y) < DOUBLE.near) {
 				tap.time = -Infinity;
-				zoomAt(x, y, CLOSER);
+				const was = hand.zoom;
+				if (o.onDouble(e)) made.zoom += Math.log(hand.zoom / was);
+				else zoomAt(x, y, CLOSER);
 			} else {
 				Object.assign(tap, { time, x, y });
 				const act = o.onTap(e);
@@ -175,7 +219,10 @@ export function createControls(o: Options) {
 			}
 		}
 		if (moved && !fingers.size) o.onLetGo();
-		if (!fingers.size) report();
+		if (!fingers.size) {
+			arrive();
+			report();
+		}
 		o.wake(2500);
 	};
 	stage.addEventListener('pointerup', release);
@@ -196,15 +243,24 @@ export function createControls(o: Options) {
 		stage.addEventListener(other, (e) => e.preventDefault());
 	/** The scroll that is going on: from a trackpad or not, and when it last moved. */
 	const scroll = { pad: false, time: -Infinity, timer: 0 };
+	/** A zoom without fingers on the screen has no end either, so it is over when nothing follows. */
+	const zoomed = () => {
+		clearTimeout(scroll.timer);
+		scroll.timer = window.setTimeout(() => {
+			if (fingers.size) return;
+			arrive();
+			o.wake(2500);
+		}, SCROLLED);
+	};
 	stage.addEventListener(
 		'wheel',
 		(e) => {
 			e.preventDefault();
 			// A pinch on a trackpad arrives as a scroll with Ctrl held.
-			const pinch = e.ctrlKey;
-			if (e.timeStamp - scroll.time > SCROLLED) scroll.pad = !pinch && fromTrackpad(e);
+			const pinching = e.ctrlKey;
+			if (e.timeStamp - scroll.time > SCROLLED) scroll.pad = !pinching && fromTrackpad(e);
 			scroll.time = e.timeStamp;
-			if (scroll.pad && !pinch) {
+			if (scroll.pad && !pinching) {
 				// Two fingers on a trackpad do what a drag does, with nothing to hold down.
 				halt();
 				if (pull.always || e.shiftKey) {
@@ -219,10 +275,11 @@ export function createControls(o: Options) {
 					o.wake(2500);
 				}, SCROLLED);
 			} else {
-				const by = pinch ? -clamp(e.deltaY, -30, 30) * 0.01 : -clamp(e.deltaY, -60, 60) * 0.005;
+				const by = pinching ? -clamp(e.deltaY, -30, 30) * 0.01 : -clamp(e.deltaY, -60, 60) * 0.005;
 				zoomAt(e.clientX, e.clientY, Math.exp(by));
 				// A wheel has no end to wait for.
 				if (Math.abs(made.zoom) > ENOUGH.zoom && !fingers.size) report();
+				zoomed();
 			}
 			o.wake();
 		},
@@ -241,6 +298,7 @@ export function createControls(o: Options) {
 			if (type === 'gesturechange' && !fingers.size) {
 				zoomAt(clientX, clientY, scale / pinched);
 				if (Math.abs(made.zoom) > ENOUGH.zoom) report();
+				zoomed();
 				o.wake();
 			}
 			pinched = scale;
@@ -282,6 +340,7 @@ export function createControls(o: Options) {
 			const { cx, cy } = o.middle();
 			const box = canvas.getBoundingClientRect();
 			zoomAt(box.left + cx, box.top + cy, by);
+			arrive();
 		},
 		/** Stops what goes on after a swipe. */
 		halt,

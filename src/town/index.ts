@@ -472,36 +472,64 @@ export async function createTown(o: Options) {
 		return { out, right, up: out.clone().cross(right) };
 	};
 
-	/**
-	 * Moves the planets over the screen by this many pixels. When a planet comes to the middle that way, the view turns
-	 * around that one from then on, so it spins where it is.
-	 */
-	const slide = (dx: number, dy: number) => {
+	/** Turns the view around this planet from now on, or around the middle. The picture stays as it is. */
+	const pivot = (id: Port | null) => {
+		if (id === anchor) return;
+		const middle = ({ turn, x, y, z }: ReturnType<typeof goal>) =>
+			facing(turn, new Vector3(x, y, z));
 		const to = goal();
-		hand.x = clamp(hand.x - dx * to.span, -REACH, REACH);
-		hand.y = clamp(hand.y + dy * to.span, -REACH, REACH);
-		if (place) return;
 		const { right, up } = sides(to.turn, to.tilt);
-		const before = facing(to.turn, new Vector3(to.x, to.y, to.z));
-		before.y += LEVEL;
-		const seen = (id: Port) => {
-			const way = hearts[id].clone().sub(before);
-			return { id, x: way.dot(right), y: way.dot(up) };
-		};
-		const near = (Object.keys(hearts) as Port[])
-			.map(seen)
-			.map((one) => ({ ...one, far: Math.hypot(one.x - hand.x, one.y - hand.y) }))
-			.sort((a, b) => a.far - b.far)[0];
-		if (near.far > R || near.id === anchor) return;
-		anchor = near.id;
-		// The picture stays as it is, only counted from there
-		const { x, y, z } = goal();
-		const after = facing(to.turn, new Vector3(x, y, z)).sub(before);
-		after.y += LEVEL;
-		const [mx, my] = [after.dot(right), after.dot(up)];
+		const before = middle(to);
+		anchor = id;
+		const next = goal();
+		const way = middle(next).sub(before);
+		const [mx, my] = [way.dot(right), way.dot(up)];
 		hand.x -= mx;
 		hand.y -= my;
-		Object.assign(eye, { x, y, z, px: eye.px - mx, py: eye.py - my });
+		Object.assign(eye, { x: next.x, y: next.y, z: next.z, px: eye.px - mx, py: eye.py - my });
+	};
+	/** When a planet is in the middle, the view turns around that one from now on, so it spins where it is. */
+	const settleOn = () => {
+		if (place) return;
+		const { turn, tilt, x, y, z } = goal();
+		const { right, up } = sides(turn, tilt);
+		const middle = facing(turn, new Vector3(x, y, z));
+		middle.y += LEVEL;
+		const near = (Object.keys(hearts) as Port[])
+			.map((id) => {
+				const way = hearts[id].clone().sub(middle);
+				return { id, far: Math.hypot(way.dot(right) - hand.x, way.dot(up) - hand.y) };
+			})
+			.sort((a, b) => a.far - b.far)[0];
+		if (near.far <= R) pivot(near.id);
+	};
+	/** Moves the planets over the screen by this many pixels. */
+	const slide = (dx: number, dy: number) => {
+		const { span } = goal();
+		hand.x = clamp(hand.x - dx * span, -REACH, REACH);
+		hand.y = clamp(hand.y + dy * span, -REACH, REACH);
+		settleOn();
+	};
+	/** Brings the view back towards where it was first centered, and leaves this much of the way there. */
+	const homeward = (left: number) => {
+		if (!place) pivot(null);
+		hand.x *= left;
+		hand.y *= left;
+		settleOn();
+	};
+	/**
+	 * Brings a whole planet to the middle and close, and says whether it did. It doesn't when no planet is there, or when it
+	 * is already as large as that.
+	 */
+	const focus = (id: string | null) => {
+		if (place || !id) return false;
+		const i = margins;
+		const room = Math.min(width - i.left - i.right, height - i.top - i.bottom);
+		const zoom = (hand.zoom * goal().span * room) / (2 * (R + 1));
+		if (hand.zoom > zoom * 0.9) return false;
+		pivot(id as Port);
+		Object.assign(hand, { x: 0, y: 0, zoom });
+		return true;
 	};
 
 	const aim = () => {
@@ -745,7 +773,7 @@ export async function createTown(o: Options) {
 	const ray = new Raycaster();
 	const pointer = new Vector2();
 	/** The island under the pointer, if any. */
-	const hit = (e: PointerEvent): string | null => {
+	const hit = (e: { clientX: number; clientY: number }): string | null => {
 		const box = o.canvas.getBoundingClientRect();
 		pointer.set(((e.clientX - box.left) / width) * 2 - 1, 1 - ((e.clientY - box.top) / height) * 2);
 		ray.setFromCamera(pointer, camera);
@@ -766,6 +794,16 @@ export async function createTown(o: Options) {
 		middle: goal,
 		onGesture: o.onGesture,
 		slide,
+		homeward,
+		onDouble(e) {
+			const id = hit(e);
+			if (focus(id)) return true;
+			// Beside the planets it goes back to all of them, unless they are all there already
+			if (id || (hand.zoom < 1.15 && Math.hypot(hand.x, hand.y) < 1)) return false;
+			homeward(0);
+			hand.zoom = 1;
+			return true;
+		},
 		onTap(e) {
 			const id = hit(e);
 			return id && id !== place?.id ? () => o.onPick(id) : null;
@@ -889,6 +927,16 @@ export async function createTown(o: Options) {
 		rest(covered: boolean) {
 			if (covered) stop();
 			else start();
+		},
+		/** For tests: where the middle of each planet is on the page, in pixels from the middle of the view, and the zoom. */
+		seen() {
+			const at = (id: Port) => {
+				const p = hearts[id].clone().project(camera);
+				return [((p.x + 1) / 2) * width - eye.cx, ((1 - p.y) / 2) * height - eye.cy].map(
+					Math.round
+				);
+			};
+			return { workshop: at('workshop'), library: at('library'), zoom: hand.zoom, anchor };
 		},
 		/** For tests and pictures: stops the loop and draws one exact moment, turned or still rising. */
 		still(at: number, turn = 0, risen = RISEN, since = HOSTED) {
