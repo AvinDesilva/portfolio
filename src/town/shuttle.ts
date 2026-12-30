@@ -55,7 +55,7 @@ export function shuttle(crew: Troop, material: Material, moment: Moment) {
 	const glass = new Object3D();
 	joint.add(glass);
 	glass.position.copy(lid.position);
-	crew.hang('helmet', glass, '#ffffff', [1.06, 1.42, 1.06], [0, 0, 1.05]);
+	crew.hang('canopy', glass, '#ffffff', [1, 1.35, 1], [0, 0, 1.05]);
 	const flames = [
 		['#ff8a2a', 0.5],
 		['#ffd766', 0.34],
