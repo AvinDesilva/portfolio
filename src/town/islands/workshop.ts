@@ -20,7 +20,7 @@ import { wild } from '../land';
 import { Item } from '../items';
 import { Life } from '../life';
 import { places } from '../globe';
-import { build, FLOOR, put, returns, trailOf } from '../sites';
+import { build, FLOOR, returns, trailOf } from '../sites';
 import { floorOf, plans } from './plan';
 import { KNEES_OUT, Monkey } from '../monkey';
 import type { Troop } from '../crowd';

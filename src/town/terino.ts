@@ -40,7 +40,7 @@ type Mood = 'idle' | 'hello' | 'dare' | 'watch' | 'happy' | 'smug' | 'shock' | '
 const POSES: Record<Mood, { ears: [number, number]; lean: number; nod: number; tilt: number }> = {
 	idle: { ears: [0.1, 0.1], lean: 0, nod: -0.08, tilt: 0 },
 	hello: { ears: [0.85, 0.85], lean: 0.05, nod: -0.25, tilt: 0.3 },
-	dare: { ears: [0.75, 0.1], lean: 0.3, nod: -0.2, tilt: 0.2 },
+	dare: { ears: [0.75, 0.1], lean: 0.1, nod: -0.42, tilt: 0.2 },
 	watch: { ears: [0.45, 0.45], lean: 0.12, nod: -0.15, tilt: 0 },
 	happy: { ears: [0.6, 0.6], lean: -0.05, nod: -0.25, tilt: 0 },
 	smug: { ears: [0.3, 0.3], lean: -0.22, nod: -0.2, tilt: 0.2 },
@@ -243,8 +243,8 @@ export function pup(b: Batch, crew: Troop, game: Game, x: number, z: number, ry:
 				[s * 0.025, 0, 0.005],
 				[0, 0, s * -0.8]
 			);
-		crew.hang('spark', round, '#8df3ff', [0.12, 0.13, 0.02], [0, 0, 0.005]);
-		crew.hang('box', round, ink.dark, [0.045, 0.05, 0.02], [0, 0, 0.012]);
+		crew.hang('spark', round, '#8df3ff', [0.085, 0.115, 0.02], [0, 0, 0.005]);
+		crew.hang('box', round, ink.dark, [0.03, 0.04, 0.02], [0, 0, 0.012]);
 		return { side, eye, open, arch, round };
 	});
 	const show = (o: Object3D, on: boolean) => o.scale.setScalar(on ? 1 : 0.001);
@@ -258,7 +258,7 @@ export function pup(b: Batch, crew: Troop, game: Game, x: number, z: number, ry:
 		const now = game.mood(t);
 		if (now !== mood) [mood, since] = [now, t];
 		const u = t - since;
-		const step = Math.min(0.1, Math.max(0, t - last));
+		const step = Math.min(1, Math.max(0, t - last));
 		last = t;
 		const at = game.round.u;
 		const pose = POSES[mood];
