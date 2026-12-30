@@ -21,10 +21,40 @@ const preloadIslands = (): Plugin => ({
 	}
 });
 
+/**
+ * Keeps words from showing in a stand-in font for a moment as the page opens: they wait for their own letters, for up to
+ * three seconds, and the browser fetches those together with the page.
+ */
+const ownLetters = (): Plugin => ({
+	name: 'own-letters',
+	enforce: 'pre',
+	transform: (code, id) =>
+		/@fontsource.*\.css$/.test(id)
+			? code.replaceAll('font-display: swap', 'font-display: block')
+			: null,
+	transformIndexHtml: {
+		order: 'post',
+		handler: (_, { bundle }) =>
+			Object.keys(bundle ?? {})
+				.filter((name) => /-latin-wght-normal-.*\.woff2$/.test(name))
+				.map((name) => ({
+					tag: 'link',
+					attrs: {
+						rel: 'preload',
+						as: 'font',
+						type: 'font/woff2',
+						crossorigin: true,
+						href: `./${name}`
+					},
+					injectTo: 'head'
+				}))
+	}
+});
+
 export default defineConfig({
 	// Relative addresses, so the same build works on github.io/portfolio and on a custom domain.
 	base: './',
-	plugins: [preloadIslands()],
+	plugins: [preloadIslands(), ownLetters()],
 	build: {
 		outDir: 'build',
 		chunkSizeWarningLimit: 700,
