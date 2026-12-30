@@ -18,9 +18,17 @@
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="theme-color" content="#071c33" />
-		<!-- Keeps the projects closed until it is known if the planets can be drawn, so their pictures aren't loaded too early. -->
+		<!--
+			Without 3D graphics the page is plain: a heading, both lists and every project. This settles which one it is before
+			anything is drawn, so the plain page never shows for a moment while the planets load.
+		-->
 		<script>
-			document.documentElement.classList.add('opening');
+			(() => {
+				const probe = document.createElement('canvas').getContext('webgl2');
+				if (!probe) return;
+				probe.getExtension('WEBGL_lose_context')?.loseContext();
+				document.documentElement.classList.add('live');
+			})();
 		</script>
 		<link rel="icon" href="./favicon.ico" />
 		<link rel="apple-touch-icon" href="./apple-touch-icon.png" />

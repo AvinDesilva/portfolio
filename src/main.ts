@@ -26,13 +26,13 @@ function whereTo(): { place: string; item: HTMLElement | null } {
 let rest = (_: boolean) => {};
 
 async function open() {
-	const probe = document.createElement('canvas').getContext('webgl2');
-	// Without 3D graphics the page stays as it is: a heading, both lists and every project.
-	if (!probe) return root.classList.remove('opening');
-	probe.getExtension('WEBGL_lose_context')?.loseContext();
+	// The head of the page has looked for 3D graphics. Without them the page stays plain.
+	if (!root.classList.contains('live')) return;
 
-	const { createTown } = await import('./town');
-	root.classList.add('live');
+	const { createTown } = await import('./town').catch((e) => {
+		root.classList.remove('live');
+		throw e;
+	});
 	// Wired up first, so it also works if the planets fail to be built
 	let point = (_: boolean) => {};
 	contact((on) => point(on));
@@ -239,7 +239,6 @@ async function open() {
 
 gallery((covered) => rest(covered));
 open().catch((e) => {
-	root.classList.remove('opening');
 	root.classList.add('shown');
 	throw e;
 });
