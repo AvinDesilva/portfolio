@@ -1324,6 +1324,8 @@ html:not(.live) .porthole {
 	color: var(--ink);
 	text-decoration: none;
 	font: 600 1.1rem var(--pixel);
+	/* The font joins the f and l of "flight" into what looks like an A */
+	font-variant-ligatures: none;
 }
 #launch:focus-visible {
 	outline: 3px solid var(--sand);
@@ -1385,10 +1387,12 @@ html:not(.live) .porthole {
 		align-content: center;
 		gap: 22px;
 		padding: 28px 24px 170px;
+		text-align: center;
+	}
+	.live #hero .who p:last-child {
+		margin-inline: auto;
 	}
 	.porthole {
-		order: -1;
-		justify-self: start;
 		/* What the words and the rocket leave free on a short screen */
 		width: clamp(80px, 100svh - 445px, min(58vw, 34svh));
 		padding: 9px;
