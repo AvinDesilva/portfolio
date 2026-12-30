@@ -81,9 +81,9 @@ export const tailLine = (kind: keyof typeof TAILS) =>
 const tail = (parts: number, kind: keyof typeof TAILS) => () =>
 	new TubeGeometry(tailLine(kind), parts, 0.042, 5);
 
-/** A bubble of glass, cut into 80 flat facets. A little larger than 1, so the middle of a facet isn't far inside. */
+/** A bubble of glass, cut into 180 flat facets. A little larger than 1, so the middle of a facet isn't far inside. */
 export const glassShape = () => {
-	const g = new IcosahedronGeometry(1.09, 1);
+	const g = new IcosahedronGeometry(1.1, 2);
 	// No facet shares its corners with another, so each gets one direction of its own
 	g.computeVertexNormals();
 	return g;

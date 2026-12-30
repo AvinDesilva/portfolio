@@ -300,11 +300,11 @@ export function createLooks() {
 						'#include <opaque_fragment>',
 						`#include <opaque_fragment>
 					{
+						// At the rim it can come out just below 0. Leaving such a facet out would make a notch in the outline.
 						vec3 n = normalize(out3);
-						if (n.z < 0.0) discard;
 						// Each facet takes the light a little differently, so you can tell it from the next
 						float light = dot(n, normalize(vec3(-0.55, 0.6, 0.55)));
-						float see = 0.03 + 0.85 * pow(1.0 - n.z, 1.8) + 0.12 * smoothstep(0.5, 0.95, light);
+						float see = 0.03 + 0.85 * pow(1.0 - max(n.z, 0.0), 1.8) + 0.12 * smoothstep(0.5, 0.95, light);
 						gl_FragColor.a = min(see, 0.9);
 						gl_FragColor.rgb = mix(vec3(0.5, 0.78, 0.98), vec3(0.9, 0.98, 1.0), smoothstep(-0.2, 0.9, light));
 					}`
