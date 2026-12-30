@@ -19,7 +19,9 @@ export function backdrop(tint: Color) {
 		stars: { value: 1 },
 		size: { value: new Vector2(1, 1) },
 		/** Where the words are, in pixels of the picture: left, top, right and bottom. */
-		words: { value: Array.from({ length: WORDS }, () => new Vector4(0, -1e4, 0, -1e4)) }
+		words: { value: Array.from({ length: WORDS }, () => new Vector4()) },
+		/** How much of each of them shows, from 0 to 1. */
+		shows: { value: new Array<number>(WORDS).fill(0) }
 	};
 	const mesh = new Mesh(
 		new PlaneGeometry(2, 2),
@@ -29,13 +31,15 @@ export function backdrop(tint: Color) {
 			fragmentShader: `
 				uniform vec3 tint; uniform float time; uniform float turn; uniform float fly;
 				uniform float stars; uniform vec2 size;
-				uniform vec4 words[${WORDS}];
+				uniform vec4 words[${WORDS}]; uniform float shows[${WORDS}];
 				/* How bright a star is: it fades as it comes near words, so that they stay easy to read */
 				float clear(vec2 p) {
-					float d = 1e4;
-					for (int i = 0; i < ${WORDS}; i++)
-						d = min(d, length(max(max(words[i].xy - p, p - words[i].zw), 0.0)));
-					return mix(0.05, 1.0, smoothstep(8.0, 36.0, d));
+					float most = 0.0;
+					for (int i = 0; i < ${WORDS}; i++) {
+						float d = length(max(max(words[i].xy - p, p - words[i].zw), 0.0));
+						most = max(most, shows[i] * (1.0 - smoothstep(8.0, 36.0, d)));
+					}
+					return 1.0 - 0.95 * most;
 				}
 				vec3 dice(vec2 p) {
 					vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));

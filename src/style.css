@@ -1710,8 +1710,13 @@ html:not(.live) .picture::before {
 	}
 	.porthole {
 		/* What the words and the rocket leave free on a short screen */
-		--size: clamp(92px, (100svh - var(--rest)) / 1.72, min(60vw, 34svh));
-		--rest: 356px;
+		--size: clamp(
+			92px,
+			(100svh - 144px - var(--words) - var(--wraps, 0rem)) / 1.72,
+			min(60vw, 34svh)
+		);
+		/* How high the words get. They grow with the size of the letters that someone has set. */
+		--words: 13.4rem;
 	}
 	.live #hero h1 {
 		font-size: clamp(2.7rem, 13.5vw, 4rem);
@@ -1728,7 +1733,13 @@ html:not(.live) .picture::before {
 		line-height: 1.4;
 	}
 	.porthole {
-		--rest: 334px;
+		--words: 11.9rem;
+	}
+}
+/* The words need more lines here */
+@media (max-width: 18.6em) {
+	.porthole {
+		--wraps: 2.6rem;
 	}
 }
 @media (max-height: 480px) and (orientation: landscape) {

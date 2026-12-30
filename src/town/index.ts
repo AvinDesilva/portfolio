@@ -397,7 +397,15 @@ export async function createTown(o: Options) {
 	/** Where that picture is while the page is at its top, the room above it, and how high the hero is. */
 	const frameBox = { x: 0, y: 0, size: 0, free: 0, hero: 1 };
 	/** And where its words are, and the title over the planets, which stays in its place. */
-	const wordBoxes: { x: number; y: number; right: number; bottom: number; stays: boolean }[] = [];
+	const wordBoxes: {
+		x: number;
+		y: number;
+		right: number;
+		bottom: number;
+		of: 'hero' | 'rocket' | 'title';
+	}[] = [];
+	/** How much of that title shows, from 0 to 1. */
+	let titled = 0;
 	let hovered: string | null = null;
 	let mood = 0;
 	/** Seconds since things began to rise. */
@@ -605,9 +613,12 @@ export async function createTown(o: Options) {
 		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2) + orbit.year;
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
 		const dots = renderer.getPixelRatio();
-		wordBoxes.forEach(({ x, y, right, bottom, stays }, i) => {
-			// The title only shows at the planets, so its place comes in from above
-			const up = (stays ? 1 - fly : fly) * frameBox.hero;
+		// As the page shows them: the rocket's label is gone soon after the start, and the title is only there at the planets
+		titled += ((fly > 0.97 && !place ? 1 : 0) - titled) * blend;
+		const shows = { hero: 1, rocket: Math.max(0, 1 - fly * 8), title: titled };
+		wordBoxes.forEach(({ x, y, right, bottom, of }, i) => {
+			const up = of === 'title' ? 0 : fly * frameBox.hero;
+			air.uniforms.shows.value[i] = shows[of];
 			air.uniforms.words.value[i].set(x, y - up, right, bottom - up).multiplyScalar(dots);
 		});
 		glow.frame();
@@ -698,14 +709,14 @@ export async function createTown(o: Options) {
 		o.words.slice(0, WORDS).forEach((el, i) => {
 			letters.selectNodeContents(el);
 			const b = letters.getBoundingClientRect();
-			const stays = !o.hero.contains(el);
-			const from = stays ? c : page;
+			const of = !o.hero.contains(el) ? 'title' : el.closest('#launch') ? 'rocket' : 'hero';
+			const from = of === 'title' ? c : page;
 			wordBoxes[i] = {
 				x: b.left - from.left,
 				y: b.top - from.top,
 				right: b.right - from.left,
 				bottom: b.bottom - from.top,
-				stays
+				of
 			};
 		});
 	};
