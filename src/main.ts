@@ -1,6 +1,7 @@
 import '@fontsource-variable/gabarito/wght.css';
 import '@fontsource-variable/pixelify-sans';
 import './style.css';
+import { contact } from './contact';
 import { gallery } from './gallery';
 import { steer } from './steer';
 import { createTour } from './tour';
@@ -32,12 +33,17 @@ async function open() {
 
 	const { createTown } = await import('./town');
 	root.classList.add('live');
+	// Wired up first, so it also works if the planets fail to be built
+	let point = (_: boolean) => {};
+	contact((on) => point(on));
 
 	let tour: ReturnType<typeof createTour> | null = null;
 	const town = await createTown({
 		canvas: $<HTMLCanvasElement>('#town'),
 		stage: $('#stage'),
 		corner: $('#dice'),
+		hero: $('#hero'),
+		picture: $('.porthole'),
 		calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
 		insets() {
 			const panel = sections.find((s) => s.classList.contains('open'));
@@ -54,6 +60,9 @@ async function open() {
 		},
 		onRisen() {
 			root.classList.add('risen');
+		},
+		onShown() {
+			root.classList.add('shown');
 		},
 		onFlat(flat) {
 			$('#flat').textContent = flat ? 'Tilted' : 'Flat';
@@ -85,6 +94,9 @@ async function open() {
 	$('#dice').addEventListener('click', rollDice);
 
 	steer(town);
+	point = town.point;
+	// The words can take more or less room once their own letters are there
+	document.fonts.ready.then(() => town.refit());
 	tour = createTour($('#stage'), () => town.recenter(true));
 
 	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -228,5 +240,6 @@ async function open() {
 gallery((covered) => rest(covered));
 open().catch((e) => {
 	root.classList.remove('opening');
+	root.classList.add('shown');
 	throw e;
 });

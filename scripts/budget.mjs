@@ -13,6 +13,8 @@ const LIMITS = {
 	shapes: 750,
 	/** Shapes of one animal and what it carries. */
 	animal: 65,
+	/** Faces of the saucer in the hero, with its pilot. */
+	hero: 12_000,
 	/** Faces of everything together, all animals included. */
 	everything: 600_000
 };
@@ -37,6 +39,8 @@ try {
 	const { pelican } = await load('pelican');
 	const { shuttle } = await load('shuttle');
 	const { pilot } = await load('pilot');
+	const { createHost } = await load('host');
+	const { createLooks } = await load('looks');
 	const { planets } = await load('space');
 	const { MeshBasicMaterial, Quaternion, Vector3 } = await vite.ssrLoadModule('three');
 	const page = await readFile('index.html', 'utf8');
@@ -88,6 +92,15 @@ try {
 		0
 	);
 	weigh('Between the planets, and their ground', roamers, round);
+
+	// The saucer of the hero is drawn by itself, with a crowd of its own
+	const host = createHost(createLooks());
+	let hosts = 0;
+	host.scene.traverse(({ geometry, count = 1 }) => {
+		if (geometry) hosts += (count * (geometry.index ?? geometry.attributes.position).count) / 3;
+	});
+	check('The saucer of the hero, faces', hosts, LIMITS.hero);
+	console.log(`The saucer of the hero: ${Math.round(hosts).toLocaleString('en')} faces`);
 
 	for (const mesh of crowd.build(new MeshBasicMaterial()).children) {
 		const { index, attributes } = mesh.geometry;
