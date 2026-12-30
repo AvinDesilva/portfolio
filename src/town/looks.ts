@@ -21,7 +21,7 @@ interface Look {
 	helmet?: boolean;
 	/** Its tall parts let what is behind them through where they stand between you and the ground. */
 	thin?: boolean;
-	/** The light of a projector, from its lamp at height 0 down to -1: narrow at the top, and thinner further down. */
+	/** The light of a projector. The third number of each point says how strong it is there. */
 	beam?: boolean;
 	/** Drawn on every other pixel only. */
 	dots?: boolean;
@@ -180,8 +180,7 @@ export function createLooks() {
 				transformed.xz += normalize(normal.xz) * sin(fallen * 5.0 - time * 8.5) * 0.05 * clamp(fallen, 0.0, 2.0);`;
 			if (look.beam)
 				move += `
-				ray = vec2(position.x * 2.0, -position.y);
-				transformed.x *= mix(0.1, 1.0, -position.y);`;
+				ray = position.yz;`;
 			shader.vertexShader = shader.vertexShader
 				.replace(
 					'#include <common>',
@@ -327,8 +326,8 @@ export function createLooks() {
 						'#include <opaque_fragment>',
 						`#include <opaque_fragment>
 					{
-						float band = step(0.5, fract(ray.y * 5.0 - time * 0.9)) * 0.12;
-						float see = (mix(0.8, 0.22, ray.y) + band) * beam;
+						float band = step(0.5, fract(-ray.x * 1.6 - time * 0.9)) * 0.12;
+						float see = (ray.y + band) * beam;
 						vec2 q = floor(mod(gl_FragCoord.xy, 4.0));
 						vec2 a = mod(q, 2.0);
 						vec2 c = floor(q / 2.0);

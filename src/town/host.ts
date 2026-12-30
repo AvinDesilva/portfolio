@@ -1,6 +1,10 @@
 import {
 	AmbientLight,
+	BufferGeometry,
+	Color,
 	DirectionalLight,
+	Float32BufferAttribute,
+	Mesh,
 	Object3D,
 	OrthographicCamera,
 	Scene,
@@ -14,12 +18,12 @@ import type { createLooks } from './looks';
 import { Monkey, SIZE } from './monkey';
 
 /** When, in seconds after it sets off: it has stopped, the pilot pulls the lever, and the lamp and the picture come on. */
-const STOP = 2.1;
-const PULL = 2.5;
-const LAMP = 2.95;
-export const SHOWN = 3.35;
+const STOP = 1.2;
+const PULL = 1.4;
+const LAMP = 1.7;
+export const SHOWN = 2;
 /** Seconds until all of that is over. */
-export const HOSTED = 4.4;
+export const HOSTED = 3.4;
 
 /** How big a unit of the saucer is on the page, for each pixel that the picture is wide. */
 const UNIT = 0.2;
@@ -54,15 +58,69 @@ function hull(material: Material) {
 	return b.build(material, false);
 }
 
-/** The light from the lamp, 1 high and 1 wide at its far end. */
+/** The corners of the picture, as `.picture` in style.css cuts it, from its middle and for a width of 1. */
+const CORNERS = [
+	[-0.2, 0.5],
+	[0.2, 0.5],
+	[0.5, 0.2],
+	[0.5, -0.2],
+	[0.2, -0.5],
+	[-0.2, -0.5],
+	[-0.5, -0.2],
+	[-0.5, 0.2]
+];
+/** How wide the light is at the lamp, and how much wider than the picture where it falls on that. */
+const NARROW = 0.26;
+const RIM = 1.045;
+
+/**
+ * The light from the lamp. It has as many sides as the picture: they widen to its corners, and a bright rim goes around
+ * it. The third number of each point is how strong the light is there, from 0 to 1.
+ */
 function light(material: Material) {
-	const b = new Batch();
-	b.cyl(0.5, 0.5, 1, '#8df3ff', 0, -1, 0, 12);
-	const mesh = b.build(material, false);
-	const at = mesh.geometry.attributes.position;
-	// As flat as the picture
-	for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) * 0.01);
-	return mesh;
+	const at: number[] = [];
+	/** Which points are at the lamp, and on which side of it. */
+	const lamp: [i: number, side: number][] = [];
+	const wide = 1 / UNIT;
+	type Spot = [corner: number, strong: number, size?: number];
+	const corner = ([k, strong, size = RIM]: Spot) =>
+		at.push(CORNERS[k][0] * wide * size, CORNERS[k][1] * wide * size, strong);
+	const source = (side: number, strong: number) => {
+		lamp.push([at.length / 3, side]);
+		at.push(0, 0, strong);
+	};
+	// The front one, and one on each side of it
+	(source(-1, 1), corner([0, 0.55]), corner([1, 0.55]));
+	(source(-1, 1), corner([1, 0.55]), source(1, 1));
+	(source(-1, 0.6), corner([7, 0.22]), corner([0, 0.32]));
+	(source(1, 0.6), corner([1, 0.32]), corner([2, 0.22]));
+	for (let k = 0; k < 8; k++) {
+		const next = (k + 1) % 8;
+		(at.push(0, 0, 0.12), corner([next, 0.3]), corner([k, 0.3]));
+		(corner([k, 1]), corner([k, 1, 0.99]), corner([next, 1]));
+		(corner([next, 1]), corner([k, 1, 0.99]), corner([next, 1, 0.99]));
+	}
+	const { r, g, b } = new Color('#8df3ff');
+	const geometry = new BufferGeometry();
+	const position = new Float32BufferAttribute(at, 3);
+	geometry.setAttribute('position', position);
+	geometry.setAttribute(
+		'color',
+		new Float32BufferAttribute(
+			at.map((_, i) => [r, g, b][i % 3]),
+			3
+		)
+	);
+	const mesh = new Mesh(geometry, material);
+	mesh.frustumCulled = false;
+	return {
+		mesh,
+		/** Puts the lamp at a place, seen from the middle of the picture. */
+		from(x: number, y: number) {
+			for (const [i, side] of lamp) position.setXY(i, x + side * NARROW, y);
+			position.needsUpdate = true;
+		}
+	};
 }
 
 /** The monkey who flies in with the hero, stops over the picture and projects it. Drawn over everything else. */
@@ -100,11 +158,11 @@ export function createHost(looks: ReturnType<typeof createLooks>) {
 
 	const body = hull(looks.plates);
 	const beam = light(looks.beam);
-	body.position.z = beam.position.z = SPACE;
+	body.position.z = beam.mesh.position.z = SPACE;
 	scene.add(
 		crowd.build(looks.guest, looks.spark, undefined, looks.helmet, looks.shade),
 		body,
-		beam
+		beam.mesh
 	);
 	crowd.rise(() => 1);
 
@@ -215,11 +273,14 @@ export function createHost(looks: ReturnType<typeof createLooks>) {
 			const on = lit * starting * slip;
 			lens.scale.setScalar(Math.max(0.0001, on));
 			looks.uniforms.beam.value = on;
-			beam.visible = on > 0;
-			// Down to where the sides of the picture begin
-			const from = saucer.position.y + (LENS - 0.05) * Math.cos(TIPPED);
-			beam.position.set(saucer.position.x, from, SPACE);
-			beam.scale.set(at.size / unit, Math.max(0.01, from - (top - (at.size * 0.3) / unit)), 1);
+			beam.mesh.visible = on > 0;
+			const middle = top - 0.5 / UNIT;
+			beam.mesh.position.set(px, middle, SPACE);
+			const tilt = saucer.rotation.z;
+			beam.from(
+				saucer.position.x - px - Math.sin(tilt) * LENS,
+				saucer.position.y - middle + (LENS - 0.05) * Math.cos(TIPPED) * Math.cos(tilt)
+			);
 			for (const [i, lamp] of rim.entries())
 				lamp.scale.setScalar(0.6 + 0.4 * Math.max(0, Math.sin(t * 4 - i * 1.257)));
 			tip.scale.setScalar(Math.sin(t * 5) > 0.2 ? 1 : 0.6);
