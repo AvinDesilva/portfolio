@@ -364,8 +364,8 @@ const library: Features = {
 	saucer: { from: [0, 0], near: ['low', 'south'], takes: [0, 0, 3.6, 2.8] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
 	sign,
-	/** Where the rocket of the hero lands. */
-	landing: { from: [0, 0], near: ['top'], disc: 1.25 },
+	/** Where the rocket of the hero lands. On the side in front, because the planet waits for it that way. */
+	landing: { from: [0, 0], near: ['top'], within: [-4.2, 4.2], disc: 1.25 },
 	pond: {
 		from: [6.3, 6],
 		near: ['middle of the bottom'],

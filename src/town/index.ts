@@ -560,8 +560,14 @@ export async function createTown(o: Options) {
 		const follow = snap || controls.touched || controls.drifting ? 1 : glide;
 		const rests = item || controls.touched || controls.gliding || controls.drifting;
 		pace = rests ? 0 : Math.min(1, pace + step / 2.5);
-		// They wait for the rocket while they are out of sight, so it lands on the side in front
-		if (fly < 0.02) pace = 0;
+		// They wait for the rocket while they are out of sight, turned as at first, so it lands on the side in front
+		if (fly < 0.02) {
+			const was = eye.turn;
+			drift = pace = hand.turn = 0;
+			eye.turn = goal().turn;
+			// The stars are in sight, so they stay where they are
+			spun += eye.turn - was;
+		}
 		const by = SPIN * step * smooth(pace);
 		drift += by;
 		spun += by;

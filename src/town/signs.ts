@@ -20,6 +20,8 @@ const WIDE = 4.7;
 const TALL = 1.2;
 /** How high the middle of the board is above the ground, so that monkeys pass below it. */
 const HIGH = 3.3;
+/** The least that the top of the board points up on the screen, so that it leans but never hangs upside down. */
+const UPRIGHT = 0.4;
 
 /** The name, painted on the wood. `ready` is called when the page's font has loaded. */
 function painted(name: string, ready: () => void) {
@@ -107,7 +109,10 @@ export function sign(
 			const high = ground(at.x, at.z);
 			round(at, high, post.position).z += SPACE;
 			front.set(0, 0, 1).applyQuaternion(camera.quaternion);
-			side.crossVectors(up, front).normalize();
+			// Leans the way the post does, as far as it can be seen from here
+			over.set(0, 1, 0).applyQuaternion(camera.quaternion);
+			over.multiplyScalar(Math.max(0, UPRIGHT - up.dot(over))).add(up);
+			side.crossVectors(over, front).normalize();
 			over.crossVectors(front, side);
 			board.quaternion.setFromRotationMatrix(turn.makeBasis(side, over, front));
 			words.quaternion.copy(board.quaternion);

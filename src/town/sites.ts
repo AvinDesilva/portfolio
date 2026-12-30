@@ -29,7 +29,7 @@ export interface Site {
 export interface Feature extends Omit<Site, 'at' | 'turn'> {
 	/** Where it may be: between the two ways around the middle, beside them, outside of the way around a pole, or in the middle of that. */
 	near: Zone[];
-	/** Between which points of the middle path it has to be, if it matters. */
+	/** Between which points of the middle path, or of the way around a pole, it has to be, if it matters. */
 	within?: [from: number, to: number];
 	/** How much ground it takes, if that is more than its floor. */
 	needs?: [x: number, z: number, w: number, d: number];
