@@ -103,50 +103,62 @@
 		<main>
 			<section id="workshop" aria-labelledby="workshop-title" tabindex="-1">
 				<a class="close" href="#town-square">Back to the planets</a>
-				<h2 id="workshop-title">Workshop</h2>
+				<h2 id="workshop-title">Workshop <b class="count">4 projects</b></h2>
 				<p>Things I've built, each on its own bench.</p>
 				<ul class="list">
 					<li>
 						<a href="#battle-review"
-							><img
-								src="./src/assets/battle-review-small.webp"
-								width="352"
-								height="256"
-								alt=""
-							/><span
+							><i class="slot"
+								><img src="./src/assets/icons/battle-review.png" width="24" height="24" alt="" /></i
+							><span
 								><strong>Battle Review</strong> Finds the turns you could have played better in
-								Pokémon TCG Live.</span
+								Pokémon TCG Live.<small>Game coach · 2025</small></span
 							></a
 						>
 					</li>
 					<li>
 						<a href="#tup-calculator"
-							><img src="./src/assets/tup-answer-small.webp" width="352" height="256" alt="" /><span
+							><i class="slot"
+								><img
+									src="./src/assets/icons/tup-calculator.png"
+									width="24"
+									height="24"
+									alt="" /></i
+							><span
 								><strong>TUP Calculator</strong> Shows how many years a growth stock takes to earn
-								back its price.</span
+								back its price.<small>Stock tool · 2026</small></span
 							></a
 						>
 					</li>
 					<li>
 						<a href="#canary-coast"
-							><img src="./src/assets/canary-small.webp" width="352" height="256" alt="" /><span
+							><i class="slot"
+								><img src="./src/assets/icons/canary-coast.png" width="24" height="24" alt="" /></i
+							><span
 								><strong>Canary Coast</strong> Scores homes around Houston for flood and cancer
-								risk.</span
+								risk.<small>Home map · 2026</small></span
 							></a
 						>
 					</li>
 					<li>
 						<a href="#terino"
-							><img src="./src/assets/terino-small.webp" width="352" height="256" alt="" /><span
+							><i class="slot"
+								><img src="./src/assets/icons/terino.png" width="24" height="24" alt="" /></i
+							><span
 								><strong>Terino</strong> A card-matching roguelike to play alone or with
-								friends.</span
+								friends.<small>Card game · 2026</small></span
 							></a
 						>
 					</li>
 				</ul>
 				<article id="battle-review" tabindex="-1">
 					<a class="back" href="#workshop">All projects</a>
-					<h3>Battle Review</h3>
+					<div class="title">
+						<i class="slot big"
+							><img src="./src/assets/icons/battle-review.png" width="24" height="24" alt=""
+						/></i>
+						<h3>Battle Review</h3>
+					</div>
 					<p>
 						Replays your Pokémon TCG Live games and shows which turns had a better play. Paste a
 						battle log and it rebuilds the game turn by turn, estimates your Prize cards, and rates
@@ -156,6 +168,24 @@
 						<a href="https://rotomreview.app">Open Battle Review</a>
 						<a href="https://github.com/AvinDesilva/pokemon-ai-agent">See the code</a>
 					</p>
+					<dl class="facts">
+						<div>
+							<dt>Kind</dt>
+							<dd>Game coach</dd>
+						</div>
+						<div>
+							<dt>For</dt>
+							<dd>Pokémon TCG Live</dd>
+						</div>
+						<div>
+							<dt>Since</dt>
+							<dd>2025</dd>
+						</div>
+						<div>
+							<dt>Built with</dt>
+							<dd>React, TypeScript, Supabase</dd>
+						</div>
+					</dl>
 					<ul class="shots">
 						<li>
 							<button type="button">
@@ -220,7 +250,12 @@
 				</article>
 				<article id="tup-calculator" tabindex="-1">
 					<a class="back" href="#workshop">All projects</a>
-					<h3>TUP Calculator</h3>
+					<div class="title">
+						<i class="slot big"
+							><img src="./src/assets/icons/tup-calculator.png" width="24" height="24" alt=""
+						/></i>
+						<h3>TUP Calculator</h3>
+					</div>
 					<p>
 						Works out how many years a growth stock takes to earn back its price. Automating my
 						favorite way of evaluating growth stocks: calculating the time until payback.
@@ -229,6 +264,24 @@
 						<a href="https://tupcalculator.org">Open TUP Calculator</a>
 						<a href="https://github.com/AvinDesilva/tup-calculator">See the code</a>
 					</p>
+					<dl class="facts">
+						<div>
+							<dt>Kind</dt>
+							<dd>Stock tool</dd>
+						</div>
+						<div>
+							<dt>For</dt>
+							<dd>Growth stocks</dd>
+						</div>
+						<div>
+							<dt>Since</dt>
+							<dd>2026</dd>
+						</div>
+						<div>
+							<dt>Built with</dt>
+							<dd>React, TypeScript, Express</dd>
+						</div>
+					</dl>
 					<ul class="shots">
 						<li>
 							<button type="button">
@@ -290,7 +343,12 @@
 				</article>
 				<article id="canary-coast" tabindex="-1">
 					<a class="back" href="#workshop">All projects</a>
-					<h3>Canary Coast</h3>
+					<div class="title">
+						<i class="slot big"
+							><img src="./src/assets/icons/canary-coast.png" width="24" height="24" alt=""
+						/></i>
+						<h3>Canary Coast</h3>
+					</div>
 					<p>
 						A map of homes for sale in Harris County, Texas, each with a safety score for flood and
 						cancer risk. Lay flood zones, past floods, cancer rates, air quality or industrial sites
@@ -300,6 +358,24 @@
 						<a href="https://canary-coast.vercel.app">Open Canary Coast</a>
 						<a href="https://github.com/AvinDesilva/canary-coast">See the code</a>
 					</p>
+					<dl class="facts">
+						<div>
+							<dt>Kind</dt>
+							<dd>Home map</dd>
+						</div>
+						<div>
+							<dt>For</dt>
+							<dd>Harris County, Texas</dd>
+						</div>
+						<div>
+							<dt>Since</dt>
+							<dd>2026</dd>
+						</div>
+						<div>
+							<dt>Built with</dt>
+							<dd>Next.js, Mapbox, Supabase</dd>
+						</div>
+					</dl>
 					<ul class="shots">
 						<li>
 							<button type="button">
@@ -342,7 +418,12 @@
 				</article>
 				<article id="terino" tabindex="-1">
 					<a class="back" href="#workshop">All projects</a>
-					<h3>Terino</h3>
+					<div class="title">
+						<i class="slot big"
+							><img src="./src/assets/icons/terino.png" width="24" height="24" alt=""
+						/></i>
+						<h3>Terino</h3>
+					</div>
 					<p>
 						A roguelike card-matching game. Find three cards that match before the clock runs out,
 						then spend the points on charms that make your next matches worth more. Every fourth
@@ -353,6 +434,24 @@
 						<a href="https://terinogame.com">Play Terino</a>
 						<a href="https://github.com/AvinDesilva/set-roguelike">See the code</a>
 					</p>
+					<dl class="facts">
+						<div>
+							<dt>Kind</dt>
+							<dd>Card game</dd>
+						</div>
+						<div>
+							<dt>Players</dt>
+							<dd>1 to 5</dd>
+						</div>
+						<div>
+							<dt>Since</dt>
+							<dd>2026</dd>
+						</div>
+						<div>
+							<dt>Built with</dt>
+							<dd>JavaScript, AWS Amplify</dd>
+						</div>
+					</dl>
 					<ul class="shots">
 						<li>
 							<button type="button">
