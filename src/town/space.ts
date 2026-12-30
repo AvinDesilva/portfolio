@@ -110,9 +110,9 @@ export function createRocket(material: Material) {
 			// The view is only that far down once it has arrived, so where it lands moves up with it
 			const lx = ((v.x + 1) / 2) * width;
 			const ly = ((1 - v.y) / 2) * height;
-			const big = Math.min(width, height) < 600 ? 30 : 38;
+			const big = Math.min(width, height) < 600 ? 15 : 19;
 			const sx = width / 2;
-			const sy = height - 92 + Math.sin(t * 2.2) * 5 * (1 - Math.min(1, k * 8));
+			const sy = height - 70 + Math.sin(t * 2.2) * 3 * (1 - Math.min(1, k * 8));
 			const land = BIG / span;
 			// Dives first, then waits for the planet to come up under it
 			const down = smooth(Math.min(1, k / 0.25));

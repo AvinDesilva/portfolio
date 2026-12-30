@@ -44,6 +44,7 @@ async function open() {
 		corner: $('#dice'),
 		hero: $('#hero'),
 		picture: $('.porthole'),
+		words: [...document.querySelectorAll<HTMLElement>('#hero .who > *, #launch span, header h2 a')],
 		calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
 		insets() {
 			const panel = sections.find((s) => s.classList.contains('open'));
