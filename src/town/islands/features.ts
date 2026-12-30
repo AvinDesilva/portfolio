@@ -23,6 +23,8 @@ const pad: Feature = {
 		['pad10', 'top10']
 	]
 };
+/** The post with the planet's name. Near the top, where it is in sight from nearly every side. */
+const sign: Feature = { from: [0, 0], near: ['top'], takes: [0, 0, 1.2, 1.2] };
 const quarter = Math.PI / 2;
 
 const plots: Features = {
@@ -209,6 +211,7 @@ const workshop: Features = {
 	buggy: { from: [0, 0], near: ['between', 'north', 'south'], takes: [0, 0, 3.6, 2.4] },
 	panels: { from: [0, 0], near: ['low', 'south', 'north'], takes: [0, 0, 3.8, 2.4] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
+	sign,
 	forge: {
 		from: [-2.6, -6.1],
 		near: ['low', 'top'],
@@ -360,6 +363,9 @@ const library: Features = {
 	flowers: { from: [0, 0], near: ['between', 'north', 'south'], takes: [0, 0, 3.6, 2.4] },
 	saucer: { from: [0, 0], near: ['low', 'south'], takes: [0, 0, 3.6, 2.8] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
+	sign,
+	/** Where the rocket of the hero lands. */
+	landing: { from: [0, 0], near: ['top'], disc: 1.25 },
 	pond: {
 		from: [6.3, 6],
 		near: ['middle of the bottom'],

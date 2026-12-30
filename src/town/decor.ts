@@ -77,6 +77,20 @@ export function launchpad(b: Batch, glow: Batch) {
 	glow.at(0, FLOOR, 0, (6.5 / 14) * Math.PI * 2, () => glow.ball(0.11, '#ff7a5c', 0, 3.3, 1.85, 1));
 }
 
+/** A small round floor for the rocket of the hero, with a cross to aim at. */
+export function touchdown(b: Batch, glow: Batch) {
+	b.cyl(1.25, 1.34, FLOOR - 0.03, ink.stoneDark, 0, 0, 0, 10);
+	b.cyl(1.18, 1.18, 0.03, '#8b93a8', 0, FLOOR - 0.03, 0, 10);
+	for (const a of [Math.PI / 4, -Math.PI / 4])
+		b.box(1.7, 0.012, 0.16, ink.gold, 0, FLOOR, 0, [0, a, 0]);
+	for (let i = 0; i < 5; i++) {
+		const a = ((i + 0.5) / 5) * Math.PI * 2;
+		const [x, z] = [Math.sin(a) * 1.08, Math.cos(a) * 1.08];
+		b.box(0.16, 0.08, 0.16, RED, x, FLOOR, z, [0, a, 0]);
+		glow.box(0.1, 0.06, 0.1, '#ffb347', x, FLOOR + 0.08, z, [0, a, 0]);
+	}
+}
+
 /** A dish that listens to the stars, on three legs. */
 export function dish(b: Batch, glow: Batch) {
 	for (let i = 0; i < 3; i++) {

@@ -41,14 +41,6 @@ export const homes = {
 export const LEVELLED = -Math.PI / 4 - Math.atan2(-homes.library.z, homes.library.x);
 /** Where it is right now. */
 export const hearts = { workshop: homes.workshop.clone(), library: homes.library.clone() };
-/** How far the planets have gone round with the view. */
-let spin = 0;
-/** Turns something that is up in space along with the planets. */
-export function along(p: Vector3) {
-	const [c, s] = [Math.cos(spin), Math.sin(spin)];
-	return p.set(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
-}
-
 /** How the planets stand on the screen, measured from the middle between them. */
 export interface Orbit {
 	/** How far each planet is to its side: the workshop to the left and the library to the right. */
@@ -100,7 +92,6 @@ const HIGH = 0.62;
  * they rise.
  */
 export function pose(turn: number, tilt: number, orbit: Orbit, up = 0) {
-	spin = turn - LEVELLED;
 	for (const id of ['workshop', 'library'] as const)
 		facing(turn, seat(id, orbit, tilt, hearts[id])).y += LEVEL + up;
 	// Never from behind, or the side you see would be dark
