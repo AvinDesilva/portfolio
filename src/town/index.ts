@@ -506,8 +506,13 @@ export async function createTown(o: Options) {
 	/** Moves the planets over the screen by this many pixels. */
 	const slide = (dx: number, dy: number) => {
 		const { span } = goal();
-		hand.x = clamp(hand.x - dx * span, -REACH, REACH);
-		hand.y = clamp(hand.y + dy * span, -REACH, REACH);
+		// Measured from another planet it can already be further, and then it goes no further but doesn't jump back
+		const within = (was: number, by: number) => {
+			const most = Math.max(REACH, Math.abs(was));
+			return clamp(was + by, -most, most);
+		};
+		hand.x = within(hand.x, -dx * span);
+		hand.y = within(hand.y, dy * span);
 		settleOn();
 	};
 	/** Brings the view back towards where it was first centered, and leaves this much of the way there. */
@@ -799,7 +804,8 @@ export async function createTown(o: Options) {
 			const id = hit(e);
 			if (focus(id)) return true;
 			// Beside the planets it goes back to all of them, unless they are all there already
-			if (id || (hand.zoom < 1.15 && Math.hypot(hand.x, hand.y) < 1)) return false;
+			const home = !anchor && hand.zoom < 1.15 && Math.hypot(hand.x, hand.y) < 1;
+			if (id || home) return false;
 			homeward(0);
 			hand.zoom = 1;
 			return true;

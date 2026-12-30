@@ -12,6 +12,10 @@ const SCROLLED = 160;
 const ZOOM = [0.7, 5] as const;
 /** Two fingers that move together are never exactly as far apart, so they have to come this much closer to zoom out. */
 const SLACK = 1.08;
+/** Zooming out this much further shows that two fingers are still zooming, and not only moving. */
+const STILL = 1.02;
+/** Moving the view this many pixels after zooming out is meant, so it stays there. */
+const STRAY = 24;
 /** How far a view that is zoomed this much may be from its middle. Zooming in on one point moves it just as far. */
 const away = (zoom: number) => Math.max(0, 1 - 1 / zoom);
 
@@ -104,17 +108,35 @@ export function createControls(o: Options) {
 		hand.tilt = tilt;
 		return by;
 	};
-	/** Which way two fingers are zooming, and how far they have got that way. */
-	const pinch = { out: false, end: 1 };
-	/** Whether the last thing done was zooming out. */
+	/**
+	 * Which way two fingers are zooming, how far they have got that way, how far they had when that last counted as zooming
+	 * out, and how far they went on at the end of the zoom.
+	 */
+	const pinch = { out: false, end: 1, counted: Infinity, past: 1 };
+	/** Whether the last thing done was zooming out, and how far the view was moved since. */
 	let leaving = false;
+	const stray = { x: 0, y: 0 };
+	const leave = () => {
+		leaving = true;
+		stray.x = stray.y = 0;
+		// Or a pull from before would carry the view away again
+		drift.x = drift.y = 0;
+	};
+	/** Moves the view by hand. */
+	const move = (dx: number, dy: number) => {
+		o.slide(dx, dy);
+		made.move += Math.hypot(dx, dy);
+		stray.x += dx;
+		stray.y += dy;
+		if (Math.hypot(stray.x, stray.y) > STRAY) leaving = false;
+	};
 	/** Whether going to this zoom is zooming out, and not only two fingers that tremble. */
 	const goesOut = (zoom: number) => {
 		if (!fingers.size) return zoom < hand.zoom;
 		const { out, end } = pinch;
 		if (out ? zoom < end : zoom > end) pinch.end = zoom;
 		else if (out ? zoom > end * SLACK : zoom < end / SLACK)
-			Object.assign(pinch, { out: !out, end: zoom });
+			Object.assign(pinch, { out: !out, end: zoom, counted: Infinity });
 		return pinch.out && pinch.end === zoom && zoom < hand.zoom;
 	};
 	/**
@@ -129,9 +151,18 @@ export function createControls(o: Options) {
 			// Never all at once, for someone who has moved the view while it was hardly zoomed in
 			const left = Math.max(away(zoom) / (away(hand.zoom) || 1), ratio ** 6);
 			hand.zoom = zoom;
-			leaving = true;
+			if (!fingers.size || zoom < pinch.counted / STILL) {
+				pinch.counted = zoom;
+				leave();
+			}
 			o.homeward(left);
 			return;
+		}
+		// There is no further out, but whoever tries wants everything in the middle
+		pinch.past = zoom === ZOOM[0] ? Math.min(1, pinch.past * by) : 1;
+		if (pinch.past < (fingers.size ? 1 / SLACK : 1)) {
+			pinch.past = 1;
+			leave();
 		}
 		if (ratio > 1 && !pinch.out) leaving = false;
 		hand.zoom = zoom;
@@ -151,9 +182,8 @@ export function createControls(o: Options) {
 			stage.classList.toggle('pulling', pull.now);
 			moved = false;
 			start0 = { x: e.clientX, y: e.clientY };
-			leaving = false;
 		} else moved = true;
-		Object.assign(pinch, { out: false, end: hand.zoom });
+		Object.assign(pinch, { out: false, end: hand.zoom, counted: Infinity, past: 1 });
 		fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 		halt();
 		clearTimeout(tap.timer);
@@ -181,8 +211,7 @@ export function createControls(o: Options) {
 		const dy = e.clientY - f.y;
 		const gap = Math.max(8, e.timeStamp - lastMove);
 		if (fingers.size === 1 && pull.now) {
-			o.slide(dx, dy);
-			made.move += Math.hypot(dx, dy);
+			move(dx, dy);
 			drift.x = drift.x * 0.6 + clamp((dx / gap) * 1000, -2400, 2400) * 0.4;
 			drift.y = drift.y * 0.6 + clamp((dy / gap) * 1000, -2400, 2400) * 0.4;
 		} else if (fingers.size === 1) {
@@ -192,8 +221,7 @@ export function createControls(o: Options) {
 			const other = [...fingers].find(([id]) => id !== e.pointerId)![1];
 			const was = Math.hypot(f.x - other.x, f.y - other.y);
 			const is = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-			o.slide(dx / 2, dy / 2);
-			made.move += Math.hypot(dx, dy) / 2;
+			move(dx / 2, dy / 2);
 			if (was > 10) zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, is / was);
 		}
 		lastMove = e.timeStamp;
@@ -244,9 +272,10 @@ export function createControls(o: Options) {
 	/** The scroll that is going on: from a trackpad or not, and when it last moved. */
 	const scroll = { pad: false, time: -Infinity, timer: 0 };
 	/** A zoom without fingers on the screen has no end either, so it is over when nothing follows. */
+	let zooming = 0;
 	const zoomed = () => {
-		clearTimeout(scroll.timer);
-		scroll.timer = window.setTimeout(() => {
+		clearTimeout(zooming);
+		zooming = window.setTimeout(() => {
 			if (fingers.size) return;
 			arrive();
 			o.wake(2500);
@@ -264,8 +293,7 @@ export function createControls(o: Options) {
 				// Two fingers on a trackpad do what a drag does, with nothing to hold down.
 				halt();
 				if (pull.always || e.shiftKey) {
-					o.slide(-e.deltaX, -e.deltaY);
-					made.move += Math.hypot(e.deltaX, e.deltaY);
+					move(-e.deltaX, -e.deltaY);
 				} else turn(-e.deltaX, -e.deltaY);
 				clearTimeout(scroll.timer);
 				scroll.timer = window.setTimeout(() => {
@@ -347,6 +375,7 @@ export function createControls(o: Options) {
 		reset() {
 			halt();
 			clearTimeout(tap.timer);
+			leaving = false;
 			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 });
 		}
 	};
