@@ -51,6 +51,7 @@ import {
 	type View
 } from './islands';
 import { Batch, clamp, LIT, seeded } from './kit';
+import { createHost, HOSTED, SHOWN } from './host';
 import type { Life } from './life';
 import { createLooks } from './looks';
 import { moods } from './moods';
@@ -91,6 +92,9 @@ export interface Options {
 	stage: HTMLElement;
 	/** The dice button. The bird is drawn where it sits. */
 	corner: HTMLElement;
+	/** The hero, and the room in it for the saucer and, at the bottom of that, the square picture it projects. */
+	hero: HTMLElement;
+	picture: HTMLElement;
 	/** Space taken by the page's own panels, in pixels. Call `refit` when it changes. */
 	insets: () => { top: number; right: number; bottom: number; left: number };
 	calm: boolean;
@@ -103,6 +107,8 @@ export interface Options {
 	onGesture: (what: Gesture) => void;
 	/** Called once, when everything has risen into place. */
 	onRisen: () => void;
+	/** Called once, when the projector in the hero comes on. */
+	onShown: () => void;
 }
 
 /** How far a screen of this shape is on the way to a tall one: not at all when it is less than 1.5 times as high as wide. */
@@ -382,6 +388,14 @@ export async function createTown(o: Options) {
 	/** How far the rocket has flown from the hero down to the planets. */
 	let fly = 1;
 	const rocket = createRocket();
+	const host = createHost(looks);
+	/** Seconds since the saucer of the hero set off. It waits until the hero is in view. */
+	let hosted = o.calm ? HOSTED : 0;
+	let shown = false;
+	/** Whether the picture in the hero is being pointed at. */
+	let pointed = false;
+	/** Where that picture is while the page is at its top, the room above it, and how high the hero is. */
+	const frameBox = { x: 0, y: 0, size: 0, free: 0, hero: 1 };
 	let hovered: string | null = null;
 	let mood = 0;
 	/** Seconds since things began to rise. */
@@ -595,6 +609,20 @@ export async function createTown(o: Options) {
 		else renderer.clearDepth();
 		if (month.size > 0.01 || fly < 0.9) renderer.render(rocket.scene, rocket.camera);
 		gl.depthRange(0, 1);
+		if (fly < 0.5 && hosted < HOSTED) {
+			hosted += dt;
+			busyUntil = Math.max(busyUntil, now + 100);
+		}
+		if (hosted >= SHOWN && !shown) {
+			shown = true;
+			o.onShown();
+		}
+		if (frameBox.size && fly < 0.98) {
+			const { x, y, size, free, hero } = frameBox;
+			host.place(hosted, clock, step, width, height, { x, y: y - fly * hero, size, free }, pointed);
+			renderer.clearDepth();
+			renderer.render(host.scene, host.camera);
+		}
 		if (cornerBox.size && fly > 0.96) {
 			if (rise < RISEN) beats += step * 0.8;
 			rider.animate(clock + beats, step);
@@ -645,6 +673,16 @@ export async function createTown(o: Options) {
 			x: r.left - c.left,
 			y: r.top - c.top,
 			size: Math.min(r.width, r.height)
+		});
+		const page = o.hero.getBoundingClientRect();
+		// From the frame around it, because the picture itself is squeezed while it comes on
+		const box = o.picture.getBoundingClientRect();
+		Object.assign(frameBox, {
+			x: box.left - page.left,
+			y: box.bottom - box.width - page.top,
+			size: box.width,
+			free: box.height - box.width,
+			hero: page.height
 		});
 	};
 	const resize = () => {
@@ -723,7 +761,8 @@ export async function createTown(o: Options) {
 	glow.frame();
 	await Promise.all([
 		renderer.compileAsync(scene, camera),
-		renderer.compileAsync(rider.scene, rider.camera)
+		renderer.compileAsync(rider.scene, rider.camera),
+		renderer.compileAsync(host.scene, host.camera)
 	]);
 	ready = true;
 	document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
@@ -779,6 +818,11 @@ export async function createTown(o: Options) {
 			wake(1800);
 		},
 		hover,
+		/** Upsets the picture in the hero while it is being pointed at. */
+		point(on: boolean) {
+			pointed = on;
+			wake();
+		},
 		fly(k: number) {
 			fly = k;
 			air.uniforms.fly.value = k;
@@ -812,8 +856,9 @@ export async function createTown(o: Options) {
 			else start();
 		},
 		/** For tests and pictures: stops the loop and draws one exact moment, turned or still rising. */
-		still(at: number, turn = 0, risen = RISEN) {
+		still(at: number, turn = 0, risen = RISEN, since = HOSTED) {
 			stop();
+			hosted = since;
 			rise = risen;
 			clock = month.t = at;
 			hand.turn = turn;
