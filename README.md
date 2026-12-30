@@ -36,7 +36,7 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/town/shuttle.ts`                                       | That rocket itself, with its lid and flames.                                                                                                                                                                                              |
 | `src/town/pilot.ts`                                         | The monkey in the saucer that circles both planets.                                                                                                                                                                                       |
 | `src/town/host.ts`                                          | The monkey who flies a saucer into the hero, stops, and pulls a lever that projects the picture. It has a scene of its own, measured by where the page has `.picture`.                                                                    |
-| `src/town/space.ts`                                         | The balls the planets are made of, the moon and the hero's rocket.                                                                                                                                                                        |
+| `src/town/space.ts`                                         | The balls the planets are made of, and the hero's rocket.                                                                                                                                                                                 |
 | `src/town/crowd.ts`                                         | Draws all animals together. `Creature` is what every animal is built on.                                                                                                                                                                  |
 | `src/town/banana.ts`                                        | The shape of a banana, for animals (`who.banana`) and for the planets (`b.banana`).                                                                                                                                                       |
 | `src/town/clothes.ts`                                       | Shirts, sleeves and dungarees, each following the shape of the chest.                                                                                                                                                                     |
@@ -61,6 +61,7 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/town/looks.ts`, `moods.ts`                             | The materials that everything shares, and the colours the dice switch between.                                                                                                                                                            |
 | `src/town/kit.ts`                                           | `Batch`, which merges many small shapes into one mesh, and the palette.                                                                                                                                                                   |
 | `src/town/land.ts`, `plants.ts`, `furniture.ts`, `signs.ts` | Parts to build a planet from.                                                                                                                                                                                                             |
+| `src/town/terino.ts`                                        | Terino's board with cards on both sides, the rounds that one or two monkeys play there, its two charms, and Biscuit, the robot pup who walks between them and shows with eyes, ears and body what it thinks.                              |
 | `src/town/sky.ts`                                           | The colours of space, with its stars.                                                                                                                                                                                                     |
 | `src/town/water.ts`                                         | Falling water: the shape of a stream, and the drops and foam around it.                                                                                                                                                                   |
 
@@ -87,7 +88,8 @@ always on top.
 `npm run planets -- library 12` tries other layouts for one planet, from number 12 on. Run `npm run trial` afterwards,
 because a layout can leave a monkey without a way to its work. Then take the next number.
 
-`plot1` to `plot3` are fenced plots with building material, kept for something new. To build there, give the new thing
+`plot1` to `plot3` are fenced plots with building material, kept for something new. Terino stands where the workshop had its
+`plot1`. Its floor grew later, so in `layouts.json` the two ways beside it and `plot2` were moved a little by hand. To build there, give the new thing
 that place in `features.ts` instead of the plot.
 
 ## Hills and cracks
@@ -160,8 +162,9 @@ parts such as fruit along with it. Whatever a monkey sits on or hangs from has t
 ## Adding a project
 
 1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above. Its pictures
-   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip. The link gets a small
-   picture of its own, 352 by 256, because it loads with the page.
+   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip. Give it an icon of 24 by 24 pixels in
+   `src/assets/icons`, shown in the link and beside the title, and its `.facts`: what kind of thing it is, for whom, since
+   when, and what it is built with. The kind and the year stand in the link too. Change the count beside the heading.
 2. Build its bench in `src/town/islands/workshop.ts` and add it to `benches`: where its label floats, and the point the
    camera centres on.
 3. Add a `.tag` link with `data-bench="my-project"` to `#stage` in `index.html`.

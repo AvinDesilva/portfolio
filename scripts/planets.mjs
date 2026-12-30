@@ -12,14 +12,12 @@ import { CLEAR, nearest, solids } from './solid.mjs';
 const FILE = 'src/town/islands/layouts.json';
 /** How the planets differ. A new planet needs a line here. */
 const STYLES = {
-	// Two wide swings, and a small way around the top. Nobody sees these ways, but everything stands beside them
+	// Two swings, and a small way around the top. Nobody sees these ways, but everything stands beside them
 	workshop: {
 		waves: 2,
-		swing: 1.7,
-		gaps: [
-			[4, 2.1],
-			[8, 2.1]
-		],
+		swing: 1.1,
+		// For the board that is played from both sides
+		gaps: [[8, 3]],
 		top: [3.1, 0.9],
 		low: [3.2, 1.6],
 		up: [

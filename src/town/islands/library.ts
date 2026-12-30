@@ -5,7 +5,17 @@ import { bench, crate, frame, portrait, poster, slab, stand, tools } from '../fu
 import { ink, LIT, seeded, type Batch } from '../kit';
 import { Item } from '../items';
 import { wild } from '../land';
-import { crystals, deck, flag, launchpad, plot, pond, saucer, telescope } from '../decor';
+import {
+	crystals,
+	deck,
+	flag,
+	launchpad,
+	plot,
+	pond,
+	saucer,
+	telescope,
+	touchdown
+} from '../decor';
 import { landing as port } from '../bend';
 import { Life, type Place } from '../life';
 import { places } from '../globe';
@@ -187,6 +197,7 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 	});
 	on('saucer', () => saucer(b, glow));
 	on('flag', () => flag(b, '#3b8f96'));
+	on('landing', () => touchdown(b, glow));
 }
 
 const hand = new Vector3();

@@ -65,7 +65,7 @@ import { sign } from './signs';
 import { anywhere, FLOOR, put } from './sites';
 import { hillsOf } from './islands/plan';
 import { backdrop } from './sky';
-import { createRocket, moon, planets } from './space';
+import { createRocket, planets } from './space';
 import { travellers } from './walkers';
 
 /** How far from the front you see a bench up close. */
@@ -279,9 +279,10 @@ export async function createTown(o: Options) {
 		target.name = island.id;
 		targets.push(target);
 		scene.add(target);
-		const board = sign(island.id, island.name, island.paint, looks, () => wake());
+		const [x, z] = island.plan.sign.at;
+		const board = sign({ x: island.at.x + x, z }, island.name, island.paint, looks, () => wake());
 		signs.push(board);
-		scene.add(board.board, board.words);
+		scene.add(...board.parts);
 		await breathe();
 	}
 
@@ -307,14 +308,14 @@ export async function createTown(o: Options) {
 		walk(t);
 		move(t);
 	};
-	const satellite = moon(looks.space);
+	const rocket = createRocket(looks.space);
 	const fill = new AmbientLight();
 	const sun = sunlight();
 	scene.add(
 		ship,
 		crowd.build(looks.fur, looks.spark, looks.skin, looks.helmet, looks.shade),
 		planets(looks.ball),
-		satellite.mesh,
+		rocket.parked,
 		fill,
 		sun
 	);
@@ -372,7 +373,7 @@ export async function createTown(o: Options) {
 	let unfolding = 0;
 	/** The project being looked at up close, if any. */
 	let item: string | null = null;
-	/** The saucer and the signs shrink away while a planet is open, so they never float in front of a close look. */
+	/** The saucer shrinks away while a planet is open, so it never floats in front of a close look. */
 	let saucer = 1;
 	/** How far the planets have spun by themselves since they were last shown from the front, and in all. */
 	let drift = 0;
@@ -383,11 +384,8 @@ export async function createTown(o: Options) {
 	const seated = (id: Port, to: Vector3) => seat(id, orbit, clamp(eye.tilt, -1, 1), to);
 	/** How fast they do, from 0 to 1. They stop while someone turns them or looks at a project. */
 	let pace = 1;
-	/** Seconds that the moon has gone on since the rocket landed there, and how big it is. It makes way for a close look. */
-	const month = { t: 0, size: 1 };
 	/** How far the rocket has flown from the hero down to the planets. */
 	let fly = 1;
-	const rocket = createRocket();
 	const host = createHost(looks);
 	/** Seconds since the saucer of the hero set off. It waits until the hero is in view. */
 	let hosted = o.calm ? HOSTED : 0;
@@ -562,15 +560,19 @@ export async function createTown(o: Options) {
 		const follow = snap || controls.touched || controls.drifting ? 1 : glide;
 		const rests = item || controls.touched || controls.gliding || controls.drifting;
 		pace = rests ? 0 : Math.min(1, pace + step / 2.5);
+		// They wait for the rocket while they are out of sight, turned as at first, so it lands on the side in front
+		if (fly < 0.02) {
+			const was = eye.turn;
+			drift = pace = hand.turn = 0;
+			eye.turn = goal().turn;
+			// The stars are in sight, so they stay where they are
+			spun += eye.turn - was;
+		}
 		const by = SPIN * step * smooth(pace);
 		drift += by;
 		spun += by;
 		eye.turn += by;
 		orbit.year += (step * smooth(pace)) / YEAR;
-		// It waits for the rocket while the planets are out of sight
-		if (fly < 0.02) month.t = 0;
-		else if (fly >= 1) month.t += step;
-		month.size += ((item ? 0 : 1) - month.size) * blend;
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : follow);
@@ -585,14 +587,13 @@ export async function createTown(o: Options) {
 		saucer += ((place ? 0 : 1) - saucer) * blend;
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
-		satellite.move(month.t, month.size);
 		const now = performance.now();
 		if ((snap || now - shaded > SHADE.wait) && shade(snap ? 0 : SHADE.step)) {
 			shaded = now;
 			sun.shadow.needsUpdate = true;
 		}
 		for (const target of targets) target.position.copy(hearts[target.name as Port]);
-		for (const one of signs) one.turn(camera, saucer);
+		for (const one of signs) one.turn(camera);
 		air.uniforms.time.value = clock;
 		crowd.update(clock, clamp(rise - 3, 0, 1), camera);
 		time.value = clock;
@@ -601,14 +602,12 @@ export async function createTown(o: Options) {
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
 		glow.frame();
 		renderer.clear();
+		rocket.place(fly, width, height, clock, camera, eye.span);
 		renderer.render(scene, camera);
-		const deep = rocket.place(fly, width, height, clock, camera, eye.span, month);
-		const gl = renderer.getContext();
-		// Once it stands on the moon, it can go behind the planet with it. Until then it flies in front of everything.
-		if (fly > 0.985) gl.depthRange(clamp(deep - 0.02, 0, 1), clamp(deep - 0.01, 0, 1));
-		else renderer.clearDepth();
-		if (month.size > 0.01 || fly < 0.9) renderer.render(rocket.scene, rocket.camera);
-		gl.depthRange(0, 1);
+		if (fly < 1) {
+			renderer.clearDepth();
+			renderer.render(rocket.scene, rocket.camera);
+		}
 		if (fly < 0.5 && hosted < HOSTED) {
 			hosted += dt;
 			busyUntil = Math.max(busyUntil, now + 100);
@@ -860,7 +859,7 @@ export async function createTown(o: Options) {
 			stop();
 			hosted = since;
 			rise = risen;
-			clock = month.t = at;
+			clock = at;
 			hand.turn = turn;
 			renderer.info.autoReset = false;
 			renderer.info.reset();

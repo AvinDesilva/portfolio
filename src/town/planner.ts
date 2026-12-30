@@ -48,6 +48,8 @@ const GAP = 0.3;
 const LONG = 4.4;
 /** How straight it leaves the front of its site: 1 is straight ahead. */
 const STEEP = 0.72;
+/** The same for a floor between the two ways, whose doors are so close to them that it goes aside. */
+const ASIDE = 0.35;
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The ground something takes, in its own measures. */
@@ -158,7 +160,8 @@ function guess(f: Feature, layout: Layout, rand: () => number): Site {
 		return set(f, x, z, base + along + (side > 0 ? Math.PI : 0));
 	}
 	const pole = zone === 'top' ? NORTH : SOUTH;
-	const i = rand() * TURNS;
+	const [from, to] = f.within ?? [0, TURNS];
+	const i = from + rand() * (to - from);
 	const r = ringAt(layout, pole, i) + 0.55 + hop + deep / 2;
 	const a = (i / TURNS) * Math.PI * 2;
 	const [x, z] = aroundPole(pole, i, r);
@@ -169,9 +172,11 @@ function guess(f: Feature, layout: Layout, rand: () => number): Site {
 function linked(site: Site, f: Feature, laid: Laid): Layout['links'] | null {
 	const { points } = trailOf(laid);
 	const links: Layout['links'] = [];
+	const steep = f.near[0] === 'between' ? ASIDE : STEEP;
 	for (const door of f.doors ?? []) {
 		const [x, z] = put(site, ...site.points![door]);
 		const from = { x, z };
+		const back = behind(f, site.points![door]);
 		const names = chart(site.at[1])
 			? [site.at[1] < 0 ? 'top' : 'low']
 			: [offSide(laid.layout, from) < 0 ? 'n' : 's'];
@@ -180,9 +185,11 @@ function linked(site: Site, f: Feature, laid: Laid): Layout['links'] | null {
 				const to = { x: points[name][0], z: points[name][1] };
 				return { name, to, long: far(from, to) };
 			})
-			.filter(({ long, to }) => long < LONG && open(from, to, site, laid.sites))
+			.filter(({ long, to }) => long < LONG && open(from, to, site, laid.sites, back, steep))
 			.sort((a, b) => a.long - b.long)
 			.slice(0, 2);
+		// Nobody could get to the back otherwise
+		if (back && !near.length) return null;
 		for (const { name } of near) links.push([door, name]);
 	}
 	return links.length || !f.doors ? links : null;
@@ -191,12 +198,23 @@ function linked(site: Site, f: Feature, laid: Laid): Layout['links'] | null {
 function offSide(layout: Layout, p: Flat) {
 	return p.z - beside(layout, p.x / STEP)[1];
 }
-/** Whether the straight way between two places crosses no other site, and leaves its own through the front. */
-function open(from: Flat, to: Flat, own: Site, sites: Record<string, Site>) {
+/** Whether a door is at the back of a floor that has a front and a back. */
+function behind({ deck, base }: Feature, [, z]: [number, number]) {
+	return !!deck && !base && z < deck[1] - deck[3] / 2;
+}
+/** Whether the straight way between two places crosses no other site, and leaves its own through the front, or the back. */
+function open(
+	from: Flat,
+	to: Flat,
+	own: Site,
+	sites: Record<string, Site>,
+	back: boolean,
+	steep: number
+) {
 	const [dx, dz] = towards(from, to);
 	const long = Math.hypot(dx, dz);
-	const front = (own.turn ?? 0) - (own.base ?? 0);
-	if ((dx * Math.sin(front) + dz * Math.cos(front)) / long < STEEP) return false;
+	const front = (own.turn ?? 0) - (own.base ?? 0) + (back ? Math.PI : 0);
+	if ((dx * Math.sin(front) + dz * Math.cos(front)) / long < steep) return false;
 	const beyond = outside(own, from) > 0.35;
 	for (let k = 0; k <= 1; k += 0.05) {
 		const p = { x: from.x + dx * k, z: from.z + dz * k };

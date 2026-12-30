@@ -27,6 +27,7 @@ import type { Troop } from '../crowd';
 import { smooth, spell } from '../ease';
 import { greatTree, potted } from '../plants';
 import { toolbox } from '../props';
+import { cardAt, cardWall, Game, hiveBeacon, laserDot, pup, type Side } from '../terino';
 import { bookTool, Spot, Tool } from '../spots';
 import type { Island } from '.';
 
@@ -73,7 +74,7 @@ function landscape(b: Batch, glow: Batch) {
 		trees: 22
 	});
 	on('pad', () => launchpad(b, glow));
-	for (const id of ['plot1', 'plot2', 'plot3'] as const) on(id, () => plot(b, glow, id));
+	for (const id of ['plot2', 'plot3'] as const) on(id, () => plot(b, glow, id));
 	on('tree', () => greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), seeded(6)));
 	on('cart', () => cart(b, 3.1, 6.2, 1.65));
 	on('logs', () => {
@@ -788,6 +789,82 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 		return { cratesSpot };
 	});
 
+	const deal = on('terino', () => {
+		// Terino: a board of cards for one on each side, who find three that match before the other one does, and the
+		// robot pup who walks back and forth to see how they are doing
+		const wallX = 0.35;
+		const game = new Game();
+		const wall = cardWall(b, glow, crew, game, wallX, 0);
+		const biscuit = pup(crew, game, -1.42, 0, 1);
+		hiveBeacon(b, glow, -1.68, -1.58, -0.5);
+		laserDot(b, glow, 1.62, 1.58, 0.35);
+		/** Where whoever plays stands, seen from the middle of the board on its side. */
+		const [x, z] = [-0.72, 1.12];
+		const ready = [-0.24, 0.28, 0.42] as const;
+		/** Where a card is, seen from the body of whoever plays. */
+		const towards = (i: number | undefined, who: Monkey, to: Vector3) => {
+			if (i === undefined) return to.set(...ready);
+			const [cx, cy, cz] = cardAt(i);
+			return to
+				.set(x - cx, cy, z - cz)
+				.divideScalar(who.size)
+				.sub(who.body.position);
+		};
+		const seat = (side: Side, name: string, door: string, ask: string, paint: string) => {
+			const [hx, hy, hz] = cardAt(4);
+			const card = new Tool(
+				crew,
+				'hand',
+				[wallX + side * (hx - 0.4), y + hy - 0.24, side * (hz + 0.12)],
+				[side * -0.3, side > 0 ? 0 : Math.PI, 0]
+			);
+			crew.hang('box', card.node, ink.paper, [0.2, 0.26, 0.02], [0, -0.02, 0.05]);
+			crew.hang('box', card.node, paint, [0.09, 0.09, 0.03], [0, -0.02, 0.05]);
+			const [hand, next] = [new Vector3(), new Vector3()];
+			return new Spot(crew, {
+				name,
+				at: [wallX + side * x, y, side * z],
+				facing: side > 0 ? Math.PI : 0,
+				door,
+				ask,
+				next: ['counting coins', 'pressing the buttons'],
+				mime: 'big',
+				fills: 'play',
+				tool: card,
+				act(who, t) {
+					game.play(side, who, t);
+					const { u } = game;
+					const deal = game.deal(side);
+					const aim = game.aim(side);
+					// How far it is into its joy or its dismay
+					const felt = deal ? smooth((u - 5.7) / 0.4) * (1 - smooth((u - 7.8) / 0.5)) : 0;
+					const won = deal?.end === 'smug' ? 0 : felt;
+					const lost = felt - won;
+					if (aim) towards(aim.from, who, hand).lerp(towards(aim.to, who, next), aim.k);
+					else {
+						// Takes its hand back from the last card, and lifts it when it has won
+						towards(deal?.cards[deal.picks.length - 1], who, hand);
+						const back = u > 5 ? smooth((u - 5.6) / 0.6) : 1;
+						hand.lerp(next.set(...ready), back);
+						hand.lerp(next.set(-0.36, 0.95 + Math.sin(t * 9) * 0.05, 0.16), won);
+					}
+					who.grab(0, hand.x, hand.y, hand.z);
+					who.grab(1, 0.26, 0.14, 0.42);
+					const look = Math.sin(t * 0.8) * 0.25 * (1 - felt);
+					who.head.rotation.set(lost * 0.35 - 0.15, look + Math.sin(t * 7) * 0.12 * lost, 0);
+					who.look(won * 0.8, 0, 0.4 + won * 0.4 - lost);
+				}
+			});
+		};
+		const front = seat(1, 'finding a match', 'terino', 'byTerino', ink.red);
+		const back = seat(-1, 'finding it first', 'rival', 'byRival', ink.navy);
+		return (t: number) => {
+			game.tick(t, (side) => !!(side > 0 ? front : back).who);
+			wall();
+			biscuit(t);
+		};
+	});
+
 	life
 		.add(player, battleSpot, [judgeSpot, coinSpot])
 		.add(judge, judgeSpot, [battleSpot, drawingSpot])
@@ -815,6 +892,7 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	return (t: number, lit: number) => {
 		const step = Math.min(0.1, Math.max(0, t - then));
 		then = t;
+		deal(t);
 		for (const { bar, x, high } of bars) {
 			const tall = bar.scale.y + (high * 0.3 - bar.scale.y) * (1 - Math.exp(-step * 6));
 			bar.scale.set(0.1, tall, 0.02);
@@ -1058,6 +1136,12 @@ export const workshop: Island = {
 			label: [1.35, 2.5, 2.05],
 			look: [1.6, 1, 2.05],
 			spots: ['framing the house', 'hammering']
+		},
+		terino: {
+			site: 'terino',
+			label: [0.35, 3, 0],
+			look: [0, 1.15, 0],
+			spots: ['finding a match', 'finding it first']
 		}
 	},
 	trail,

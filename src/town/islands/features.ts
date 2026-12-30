@@ -23,6 +23,8 @@ const pad: Feature = {
 		['pad10', 'top10']
 	]
 };
+/** The post with the planet's name. Near the top, where it is in sight from nearly every side. */
+const sign: Feature = { from: [0, 0], near: ['top'], takes: [0, 0, 1.2, 1.2] };
 const quarter = Math.PI / 2;
 
 const plots: Features = {
@@ -31,9 +33,29 @@ const plots: Features = {
 	plot3: { from: [0, 0], near: ['top', 'low'], takes: [0, 0, 3.2, 2.5] }
 };
 
+const { plot1: _, ...open } = plots;
 const workshop: Features = {
 	pad,
-	...plots,
+	// Stands where the first plot was
+	terino: {
+		from: [0, 0],
+		near: ['between'],
+		deck: [0, 0, 4, 3.8],
+		points: {
+			terino: [-0.37, 1.12],
+			byTerino: [0.8, 1.35],
+			terinoGate: [0.2, 2.25],
+			rival: [1.07, -1.12],
+			byRival: [-0.1, -1.35],
+			rivalGate: [0.3, -2.25]
+		},
+		doors: ['terinoGate', 'rivalGate'],
+		ways: [
+			['terinoGate', 'terino', 'byTerino', 'terinoGate'],
+			['rivalGate', 'rival', 'byRival', 'rivalGate']
+		]
+	},
+	...open,
 	battle: {
 		from: [-1.8, -1],
 		near: ['north'],
@@ -189,6 +211,7 @@ const workshop: Features = {
 	buggy: { from: [0, 0], near: ['between', 'north', 'south'], takes: [0, 0, 3.6, 2.4] },
 	panels: { from: [0, 0], near: ['low', 'south', 'north'], takes: [0, 0, 3.8, 2.4] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
+	sign,
 	forge: {
 		from: [-2.6, -6.1],
 		near: ['low', 'top'],
@@ -340,6 +363,9 @@ const library: Features = {
 	flowers: { from: [0, 0], near: ['between', 'north', 'south'], takes: [0, 0, 3.6, 2.4] },
 	saucer: { from: [0, 0], near: ['low', 'south'], takes: [0, 0, 3.6, 2.8] },
 	flag: { from: [0, 0], near: ['top', 'low', 'south', 'north'], takes: [0, 0, 2, 2] },
+	sign,
+	/** Where the rocket of the hero lands. On the side in front, because the planet waits for it that way. */
+	landing: { from: [0, 0], near: ['top'], within: [-4.2, 4.2], disc: 1.25 },
 	pond: {
 		from: [6.3, 6],
 		near: ['middle of the bottom'],

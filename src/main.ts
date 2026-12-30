@@ -104,9 +104,11 @@ async function open() {
 	/** How far down the planets are. Unlike the window, it stays the same while a phone's own bars come and go. */
 	let below = hero.offsetHeight;
 	const landed = () => root.classList.contains('landed');
+	/** How far it has been scrolled, from 0 to 1. The page can end a fraction of a pixel early, and that is all the way too. */
+	const gone = () => (scrollY > below - 1 ? 1 : Math.max(0, scrollY / below));
 	/** Scrolling from the hero down to the planets flies the rocket. */
 	const follow = () => {
-		const k = Math.min(1, Math.max(0, scrollY / below));
+		const k = gone();
 		root.style.setProperty('--fly', String(k));
 		root.classList.toggle('landed', k > 0.97);
 		town.fly(k);
@@ -149,7 +151,7 @@ async function open() {
 	const finish = () => {
 		clearTimeout(pause);
 		pause = window.setTimeout(() => {
-			const k = scrollY / below;
+			const k = gone();
 			if (flying || touched || k <= 0 || k >= 1) return;
 			glide(down ? k > 0.12 : k > 0.88, 900);
 		}, 180);
