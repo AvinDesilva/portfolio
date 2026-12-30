@@ -37,12 +37,16 @@ export function contact(upset: (on: boolean) => void) {
 		focused = false;
 		ask(false);
 	});
+	// A press beside the links, on the question or between them, must not take the focus away and close them
+	picture.querySelector('#ways')!.addEventListener('mousedown', (e) => e.preventDefault());
 	button.addEventListener('click', () => ask(!asked));
 	addEventListener('pointerdown', (e) => {
 		if (asked && !picture.contains(e.target as Node)) ask(false);
 	});
 	picture.addEventListener('keydown', (e) => {
 		if (e.key !== 'Escape' || !asked) return;
+		// Or the page would take it as leaving the room in the address
+		e.stopPropagation();
 		button.focus();
 		ask(false);
 	});

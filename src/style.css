@@ -1294,7 +1294,8 @@ html:not(.live) .porthole {
 }
 /* The picture, with room above it for the saucer that projects it */
 .porthole {
-	--size: min(30vw, 42svh);
+	/* The last one keeps the whole hero, with the saucer's room, in a short window */
+	--size: min(30vw, 42svh, (100svh - 150px - 6vh) / 1.72);
 	justify-self: center;
 	width: var(--size);
 	padding-top: calc(var(--size) * 0.72);
@@ -1388,7 +1389,8 @@ html:not(.live) .porthole {
 	opacity: 1;
 }
 .picture.asked #contact span {
-	visibility: hidden;
+	/* Still there for a screen reader, which names the button by it */
+	opacity: 0;
 }
 .picture.asked #ways {
 	visibility: visible;
@@ -1587,6 +1589,9 @@ html:not(.live) .picture::before {
 @media (max-height: 480px) and (orientation: landscape) {
 	.live #hero {
 		padding: 20px 6vw 112px;
+	}
+	.porthole {
+		--size: min(30vw, (100svh - 132px) / 1.72);
 	}
 }
 #launch span {

@@ -33,6 +33,9 @@ async function open() {
 
 	const { createTown } = await import('./town');
 	root.classList.add('live');
+	// Wired up first, so it also works if the planets fail to be built
+	let point = (_: boolean) => {};
+	contact((on) => point(on));
 
 	let tour: ReturnType<typeof createTour> | null = null;
 	const town = await createTown({
@@ -91,7 +94,7 @@ async function open() {
 	$('#dice').addEventListener('click', rollDice);
 
 	steer(town);
-	contact(town.point);
+	point = town.point;
 	// The words can take more or less room once their own letters are there
 	document.fonts.ready.then(() => town.refit());
 	tour = createTour($('#stage'), () => town.recenter(true));
