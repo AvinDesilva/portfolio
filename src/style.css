@@ -1389,8 +1389,6 @@ html:not(.live) .porthole {
 		padding: 28px 24px 170px;
 	}
 	.porthole {
-		order: -1;
-		justify-self: start;
 		/* What the words and the rocket leave free on a short screen */
 		width: clamp(80px, 100svh - 445px, min(58vw, 34svh));
 		padding: 9px;
