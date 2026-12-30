@@ -1387,6 +1387,10 @@ html:not(.live) .porthole {
 		align-content: center;
 		gap: 22px;
 		padding: 28px 24px 170px;
+		text-align: center;
+	}
+	.live #hero .who p:last-child {
+		margin-inline: auto;
 	}
 	.porthole {
 		/* What the words and the rocket leave free on a short screen */
