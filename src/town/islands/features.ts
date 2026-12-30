@@ -38,10 +38,20 @@ const workshop: Features = {
 	terino: {
 		from: [0, 0],
 		near: ['between'],
-		deck: [0, 0, 3.2, 2.5],
-		points: { terino: [-0.72, 0.02], byTerino: [-1.15, 0.8], terinoGate: [-0.35, 0.95] },
-		doors: ['terinoGate'],
-		ways: [['terinoGate', 'terino', 'byTerino', 'terinoGate']]
+		deck: [0, 0, 4, 3.8],
+		points: {
+			terino: [-0.37, 1.12],
+			byTerino: [0.8, 1.35],
+			terinoGate: [0.2, 2.25],
+			rival: [1.07, -1.12],
+			byRival: [-0.1, -1.35],
+			rivalGate: [0.3, -2.25]
+		},
+		doors: ['terinoGate', 'rivalGate'],
+		ways: [
+			['terinoGate', 'terino', 'byTerino', 'terinoGate'],
+			['rivalGate', 'rival', 'byRival', 'rivalGate']
+		]
 	},
 	...open,
 	battle: {
