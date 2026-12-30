@@ -1402,7 +1402,7 @@ html:not(.live) .porthole {
 	inset: auto;
 	width: 100%;
 	min-height: 100svh;
-	padding: 6vh 6vw 150px;
+	padding: 6vh 6vw 110px;
 	z-index: 3;
 	overflow: hidden;
 	display: grid;
@@ -1431,14 +1431,14 @@ html:not(.live) .porthole {
 /* The picture, with room above it for the saucer that projects it */
 .porthole {
 	/* The last one keeps the whole hero, with the saucer's room, in a short window */
-	--size: min(30vw, 42svh, (100svh - 150px - 6vh) / 1.72);
+	--size: min(30vw, 42svh, (100svh - 110px - 6vh) / 1.72);
 	justify-self: center;
 	width: var(--size);
 	padding-top: calc(var(--size) * 0.72);
 }
 .picture {
 	/* The question and the ways to write get smaller with the picture, down to what a finger can still hit */
-	--letters: clamp(1rem, var(--size) * 0.13, clamp(1.15rem, 1.7vw, 1.5rem));
+	--letters: clamp(1rem, var(--size) * 0.115, clamp(1.15rem, 1.7vw, 1.5rem));
 	position: relative;
 	aspect-ratio: 1;
 	isolation: isolate;
@@ -1631,7 +1631,7 @@ html:not(.live) .picture::before {
 	left: 50%;
 	bottom: 0;
 	width: 220px;
-	height: 165px;
+	height: 110px;
 	transform: translateX(-50%);
 	display: flex;
 	align-items: flex-end;
@@ -1701,8 +1701,8 @@ html:not(.live) .picture::before {
 		grid-template-columns: 1fr;
 		grid-template-rows: auto auto;
 		align-content: center;
-		gap: 22px;
-		padding: 28px 24px 170px;
+		gap: 16px;
+		padding: 20px 24px 108px;
 		text-align: center;
 	}
 	.live #hero .who p:last-child {
@@ -1710,7 +1710,8 @@ html:not(.live) .picture::before {
 	}
 	.porthole {
 		/* What the words and the rocket leave free on a short screen */
-		--size: clamp(92px, (100svh - 430px) / 1.72, min(60vw, 34svh));
+		--size: clamp(92px, (100svh - var(--rest)) / 1.72, min(60vw, 34svh));
+		--rest: 356px;
 	}
 	.live #hero h1 {
 		font-size: clamp(2.7rem, 13.5vw, 4rem);
@@ -1726,13 +1727,16 @@ html:not(.live) .picture::before {
 		font-size: 0.95rem;
 		line-height: 1.4;
 	}
+	.porthole {
+		--rest: 334px;
+	}
 }
 @media (max-height: 480px) and (orientation: landscape) {
 	.live #hero {
-		padding: 20px 6vw 112px;
+		padding: 20px 6vw 72px;
 	}
 	.porthole {
-		--size: min(30vw, (100svh - 132px) / 1.72);
+		--size: min(30vw, (100svh - 92px) / 1.72);
 	}
 }
 #launch span {
