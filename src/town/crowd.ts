@@ -12,6 +12,7 @@ import {
 	Euler,
 	Frustum,
 	Group,
+	IcosahedronGeometry,
 	InstancedMesh,
 	LatheGeometry,
 	Material,
@@ -80,6 +81,14 @@ export const tailLine = (kind: keyof typeof TAILS) =>
 const tail = (parts: number, kind: keyof typeof TAILS) => () =>
 	new TubeGeometry(tailLine(kind), parts, 0.042, 5);
 
+/** A bubble of glass, cut into 80 flat facets. A little larger than 1, so the middle of a facet isn't far inside. */
+export const glassShape = () => {
+	const g = new IcosahedronGeometry(1.09, 1);
+	// No facet shares its corners with another, so each gets one direction of its own
+	g.computeVertexNormals();
+	return g;
+};
+
 const shapes = {
 	ball: () => new SphereGeometry(1, 8, 6),
 	/** A coarser ball, for small things. */
@@ -87,7 +96,7 @@ const shapes = {
 	/** A finer ball, for what is seen up close. */
 	dot: () => new SphereGeometry(1, 9, 6),
 	skull: () => new SphereGeometry(1, 12, 8),
-	helmet: () => new SphereGeometry(1, 20, 14),
+	helmet: glassShape,
 	pack: () => new BoxGeometry(1, 1, 1),
 	face: faceShape,
 	mouth: () => mouthShape(),

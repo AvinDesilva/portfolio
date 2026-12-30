@@ -13,7 +13,7 @@ const OWN = {
 	'glow.ts': 1,
 	'index.ts': 1,
 	'relief.ts': 1,
-	'rider.ts': 5,
+	'rider.ts': 4,
 	'signs.ts': 2,
 	'sky.ts': 1,
 	'space.ts': 2

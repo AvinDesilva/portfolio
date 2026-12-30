@@ -1,4 +1,13 @@
-import { Color, MeshBasicMaterial, MeshLambertMaterial, ShaderChunk, type Material } from 'three';
+import {
+	Color,
+	CustomBlending,
+	MeshBasicMaterial,
+	MeshLambertMaterial,
+	OneFactor,
+	ShaderChunk,
+	ZeroFactor,
+	type Material
+} from 'three';
 import { BALL, BEND, PROJECT, PROJECT_LIT, SHADED, withHearts } from './bend';
 import { FACE, R, SEAM } from './globe';
 import { keeps } from './glow';
@@ -17,7 +26,7 @@ interface Look {
 	fall?: boolean;
 	/** Whatever is `LIT` shines in the colour of the lamps. */
 	bulb?: boolean;
-	/** A thin bubble of glass, of which only the rim and a glint show. */
+	/** A thin bubble of glass in flat facets: nearly clear in front, pale at the rim, and one or two that glint. */
 	helmet?: boolean;
 	/** Its tall parts let what is behind them through where they stand between you and the ground. */
 	thin?: boolean;
@@ -105,10 +114,11 @@ const STARLIT = ShaderChunk.lights_fragment_begin.replace(
 	'getDirectionalLightInfo( directionalLight, directLight );',
 	'getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.direction = normalize( starWay );'
 );
-/** The way out of a bubble of glass, bent like everything else. */
+/** The way that a facet of a bubble of glass faces, bent like everything else. */
 const GLASS = `
 	{
-		vec3 way = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * position);
+		mat3 m = mat3(modelMatrix) * mat3(instanceMatrix);
+		vec3 way = normalize(m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]))));
 		out3 = normalize(mat3(viewMatrix) * (bend(flatOne + way * 0.02) - roundOne));
 	}`;
 /**
@@ -190,7 +200,7 @@ export function createLooks() {
 					uniform float wind;
 					${look.bright ? '' : 'uniform vec3 homes[2];\nuniform vec3 sunway;\nuniform mat3 turned;\nvarying vec3 starWay;'}
 					${look.ball ? BALL : BEND}
-					${look.helmet ? 'varying vec3 out3;' : ''}
+					${look.helmet ? 'flat varying vec3 out3;' : ''}
 					${shared}`
 				)
 				.replace('#include <begin_vertex>', `#include <begin_vertex>\n${move}`)
@@ -285,20 +295,18 @@ export function createLooks() {
 				);
 			if (look.helmet)
 				fragment = fragment
-					.replace('#include <common>', '#include <common>\nvarying vec3 out3;')
+					.replace('#include <common>', '#include <common>\nflat varying vec3 out3;')
 					.replace(
 						'#include <opaque_fragment>',
 						`#include <opaque_fragment>
 					{
 						vec3 n = normalize(out3);
-						float edge = step(0.95, length(n.xy)) * 1.7 + smoothstep(0.75, 0.95, length(n.xy)) * 0.25;
-						float glint = step(0.985, dot(n, normalize(vec3(-0.55, 0.5, 0.55))));
 						if (n.z < 0.0) discard;
-						float see = max(edge * 0.62, glint);
-						vec2 q = floor(mod(gl_FragCoord.xy, 2.0));
-						float b = (mod(q.x * 2.0 + q.y * 3.0, 4.0) + 0.5) / 4.0;
-						if (see < b) discard;
-						gl_FragColor.rgb = mix(vec3(0.5, 0.78, 0.98), vec3(1.0), glint);
+						// Each facet takes the light a little differently, so you can tell it from the next
+						float light = dot(n, normalize(vec3(-0.55, 0.6, 0.55)));
+						float see = 0.03 + 0.85 * pow(1.0 - n.z, 1.8) + 0.12 * smoothstep(0.5, 0.95, light);
+						gl_FragColor.a = min(see, 0.9);
+						gl_FragColor.rgb = mix(vec3(0.5, 0.78, 0.98), vec3(0.9, 0.98, 1.0), smoothstep(-0.2, 0.9, light));
 					}`
 					);
 			// In a pattern of dots, as old consoles drew it
@@ -336,7 +344,7 @@ export function createLooks() {
 					);
 			fragment = fragment.replace('#include <lights_fragment_begin>', STARLIT);
 			// The picture remembers what shines, for `glow.ts`
-			if (!look.fall)
+			if (!look.fall && !look.helmet)
 				fragment = fragment.replace(
 					'#include <dithering_fragment>',
 					`gl_FragColor.a = ${(look.shines ?? 0).toFixed(2)};`
@@ -352,6 +360,14 @@ export function createLooks() {
 	/** The same for animals, whose colours come with each shape. */
 	const plain = (look: Look, color = '#fff') =>
 		dress(new MeshBasicMaterial({ color }), { ...look, bright: true });
+
+	// Blended, because dots would hide the facets and the face behind them. What shines behind it still glows.
+	const helmet = plain({ helmet: true });
+	helmet.transparent = true;
+	helmet.depthWrite = false;
+	helmet.blending = CustomBlending;
+	helmet.blendSrcAlpha = ZeroFactor;
+	helmet.blendDstAlpha = OneFactor;
 
 	const water = keeps(bright({ hue: true, fall: true }));
 	water.transparent = true;
@@ -374,7 +390,7 @@ export function createLooks() {
 		fur: dress(new MeshLambertMaterial(), { lamp: true }),
 		/** For parts of animals that bend, and have a colour for each point. */
 		skin: lit({ lamp: true }),
-		helmet: plain({ helmet: true }),
+		helmet,
 		/** Every other pixel, so the ground shows through. */
 		shade: plain({ dots: true }, '#000'),
 		/** For fireflies and other small things that shine. */
