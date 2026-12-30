@@ -387,6 +387,8 @@ export async function createTown(o: Options) {
 	/** Seconds since things began to rise. */
 	let rise = RISEN;
 	const labels: { el: HTMLElement; at: Vector3 }[] = [];
+	/** The bubble for what is said in words. */
+	let bubble: HTMLElement | null = null;
 	let width = 1;
 	let height = 1;
 	let running = false;
@@ -604,6 +606,19 @@ export async function createTown(o: Options) {
 			renderer.render(rider.scene, rider.camera);
 		}
 		glow.show();
+		if (bubble) {
+			const said = lives.find(({ crew }) => crew.voice && crew.voice.bench === item)?.crew;
+			const line = said?.voice?.line ?? '';
+			bubble.classList.toggle('said', !!line);
+			if (said && line) {
+				const words = bubble.firstElementChild!;
+				if (words.textContent !== line) words.textContent = line;
+				const { at } = said.voice!;
+				const p = scratch.v.set(at.x, 0, at.z).add(said.node.position);
+				round(p, at.y, p).project(camera);
+				bubble.style.transform = `translate(${(((p.x + 1) / 2) * width).toFixed(1)}px, ${(((1 - p.y) / 2) * height).toFixed(1)}px)`;
+			}
+		}
 		for (const { el, at } of labels) {
 			const p = round(at, at.y, scratch.v);
 			// Out of sight on the far side of its planet
@@ -799,6 +814,11 @@ export async function createTown(o: Options) {
 		/** Keeps `el` floating over the bench with this id. */
 		label(el: HTMLElement, bench: string) {
 			labels.push({ el, at: labelSpots[bench] });
+			wake();
+		},
+		/** Shows in `el` what is said in words, below whoever says it. */
+		speech(el: HTMLElement) {
+			bubble = el;
 			wake();
 		},
 		/** Call this when a panel of the page has changed its size. */

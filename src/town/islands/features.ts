@@ -39,7 +39,7 @@ const workshop: Features = {
 		from: [0, 0],
 		near: ['between'],
 		deck: [0, 0, 3.2, 2.5],
-		points: { terino: [-0.45, 0.02], byTerino: [-1.05, 0.75], terinoGate: [-0.35, 0.95] },
+		points: { terino: [-0.72, 0.02], byTerino: [-1.15, 0.8], terinoGate: [-0.35, 0.95] },
 		doors: ['terinoGate'],
 		ways: [['terinoGate', 'terino', 'byTerino', 'terinoGate']]
 	},

@@ -20,14 +20,14 @@ import { wild } from '../land';
 import { Item } from '../items';
 import { Life } from '../life';
 import { places } from '../globe';
-import { build, FLOOR, returns, trailOf } from '../sites';
+import { build, FLOOR, put, returns, trailOf } from '../sites';
 import { floorOf, plans } from './plan';
 import { KNEES_OUT, Monkey } from '../monkey';
 import type { Troop } from '../crowd';
 import { smooth, spell } from '../ease';
 import { greatTree, potted } from '../plants';
 import { toolbox } from '../props';
-import { cardWall, pup } from '../terino';
+import { cardAt, cardWall, Game, pup } from '../terino';
 import { bookTool, Spot, Tool } from '../spots';
 import type { Island } from '.';
 
@@ -791,14 +791,27 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 
 	const deal = on('terino', () => {
 		// Terino: a wall of cards to find three that match, and the robot pup who dares you to
-		const match = cardWall(b, glow, crew, 0, -0.7);
-		const biscuit = pup(b, crew, 1.02, 0.3, -0.35);
+		const [wallZ, x, z] = [-0.7, -0.72, 0.02];
+		const game = new Game();
+		const wall = cardWall(b, glow, crew, game, 0, wallZ);
+		const biscuit = pup(b, crew, game, 1.02, 0.3, -0.35);
 		const card = new Tool(crew, 'hand', [-0.25, y + 1.02, -0.6], [-0.42, 0, 0]);
 		crew.hang('box', card.node, ink.paper, [0.2, 0.26, 0.02], [0, -0.02, 0.05]);
 		crew.hang('box', card.node, ink.red, [0.09, 0.09, 0.03], [0, -0.02, 0.05]);
-		new Spot(crew, {
+		const [hand, next] = [new Vector3(), new Vector3()];
+		const ready = [-0.24, 0.28, 0.42] as const;
+		/** Where a card is, seen from the body of whoever plays. */
+		const towards = (i: number | undefined, who: Monkey, to: Vector3) => {
+			if (i === undefined) return to.set(...ready);
+			const [cx, cy, cz] = cardAt(i);
+			return to
+				.set(x - cx, cy, z - wallZ - cz)
+				.divideScalar(who.size)
+				.sub(who.body.position);
+		};
+		const spot = new Spot(crew, {
 			name: 'finding a match',
-			at: [-0.45, y, 0.02],
+			at: [x, y, z],
 			facing: Math.PI,
 			door: 'terino',
 			ask: 'byTerino',
@@ -807,18 +820,36 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 			fills: 'play',
 			tool: card,
 			act(who, t) {
-				// Points from card to card, and now and then looks at the one in its hand
-				const along = Math.sin(t * 0.8);
-				const check = spell(t, 7, 2);
-				who.grab(0, -0.1 + along * 0.22, 0.6 - check * 0.3 + Math.sin(t * 1.7) * 0.06, 0.52);
-				who.grab(1, 0.26, 0.12 + check * 0.2, 0.42);
-				who.head.rotation.set(check * 0.35 - 0.2, along * -0.25 * (1 - check) - check * 0.2, 0);
-				who.look(0, 0, 0.4);
+				game.play(who, t);
+				const { aim } = game;
+				const { u, end } = game.round;
+				// How far it is into its joy or its dismay
+				const felt = smooth((u - 5.7) / 0.4) * (1 - smooth((u - 7.8) / 0.5));
+				const won = end === 'smug' ? 0 : felt;
+				const lost = felt - won;
+				if (aim) towards(aim.from, who, hand).lerp(towards(aim.to, who, next), aim.k);
+				else {
+					// Takes its hand back from the last card, and lifts it when it has won
+					towards(game.round.cards[2], who, hand);
+					const back = u > 5 ? smooth((u - 5.6) / 0.6) : 1;
+					hand.lerp(next.set(...ready), back);
+					hand.lerp(next.set(-0.36, 0.95 + Math.sin(t * 9) * 0.05, 0.16), won);
+				}
+				who.grab(0, hand.x, hand.y, hand.z);
+				who.grab(1, 0.26, 0.14, 0.42);
+				const look = Math.sin(t * 0.8) * 0.25 * (1 - felt);
+				who.head.rotation.set(lost * 0.35 - 0.15, look + Math.sin(t * 7) * 0.12 * lost, 0);
+				who.look(won * 0.8, 0, 0.4 + won * 0.4 - lost);
 			}
 		});
+		const [vx, vz] = put(plan.terino, 1.02, 0.3);
+		const voice = { bench: 'terino', at: new Vector3(vx, y - 0.1, vz), line: '' };
+		crew.voice = voice;
 		return (t: number) => {
-			match(t);
+			if (!spot.who) game.stop(t);
+			wall();
 			biscuit(t);
+			voice.line = game.line(t);
 		};
 	});
 

@@ -73,6 +73,7 @@ async function open() {
 	}
 	for (const tag of document.querySelectorAll<HTMLElement>('.tag'))
 		town.label(tag, tag.dataset.bench!);
+	town.speech($('#bubble'));
 	const panels = new ResizeObserver(() => town.refit());
 	for (const s of sections) panels.observe(s);
 
