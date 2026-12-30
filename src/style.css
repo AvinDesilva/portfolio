@@ -1437,6 +1437,8 @@ html:not(.live) .porthole {
 	padding-top: calc(var(--size) * 0.72);
 }
 .picture {
+	/* The question and the ways to write get smaller with the picture, down to what a finger can still hit */
+	--letters: clamp(1rem, var(--size) * 0.13, clamp(1.15rem, 1.7vw, 1.5rem));
 	position: relative;
 	aspect-ratio: 1;
 	isolation: isolate;
@@ -1488,10 +1490,10 @@ html:not(.live) .porthole {
 }
 #contact span,
 #ways a {
-	padding: 7px 16px 9px;
+	padding: min(7px, 0.38em) min(16px, 0.87em) min(9px, 0.49em);
 	background: var(--sand);
 	color: var(--deep);
-	font: 600 clamp(1.15rem, 1.7vw, 1.5rem)/1.2 var(--pixel);
+	font: 600 var(--letters) / 1.2 var(--pixel);
 	text-decoration: none;
 	white-space: nowrap;
 }
@@ -1506,14 +1508,17 @@ html:not(.live) .porthole {
 	top: 50%;
 	left: 50%;
 	display: grid;
-	gap: 8px;
+	gap: min(8px, 0.4em);
+	/* Or it gets no wider than half the picture, and the words stick out of a small one */
+	width: max-content;
+	font-size: var(--letters);
 	text-align: center;
 	translate: -50% -50%;
 	visibility: hidden;
 }
 #ways span {
 	color: var(--sand);
-	font: 600 clamp(1.15rem, 1.7vw, 1.5rem)/1.2 var(--pixel);
+	font: 600 1em/1.2 var(--pixel);
 }
 #ways a:hover {
 	background: var(--orange);
