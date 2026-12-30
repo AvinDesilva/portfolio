@@ -1324,6 +1324,8 @@ html:not(.live) .porthole {
 	color: var(--ink);
 	text-decoration: none;
 	font: 600 1.1rem var(--pixel);
+	/* The font joins the f and l of "flight" into what looks like an A */
+	font-variant-ligatures: none;
 }
 #launch:focus-visible {
 	outline: 3px solid var(--sand);
