@@ -64,7 +64,7 @@ import { shuttle } from './shuttle';
 import { sign } from './signs';
 import { anywhere, FLOOR, put } from './sites';
 import { hillsOf } from './islands/plan';
-import { backdrop } from './sky';
+import { backdrop, WORDS } from './sky';
 import { createRocket, planets } from './space';
 import { travellers } from './walkers';
 
@@ -107,6 +107,8 @@ export interface Options {
 	onGesture: (what: Gesture) => void;
 	/** Called once, when everything has risen into place. */
 	onRisen: () => void;
+	/** The blocks of words that the stars dim behind: those of the hero, and the title over the planets. */
+	words: HTMLElement[];
 	/** Called once, when the projector in the hero comes on. */
 	onShown: () => void;
 }
@@ -394,6 +396,8 @@ export async function createTown(o: Options) {
 	let pointed = false;
 	/** Where that picture is while the page is at its top, the room above it, and how high the hero is. */
 	const frameBox = { x: 0, y: 0, size: 0, free: 0, hero: 1 };
+	/** And where its words are, and the title over the planets, which stays in its place. */
+	const wordBoxes: { x: number; y: number; right: number; bottom: number; stays: boolean }[] = [];
 	let hovered: string | null = null;
 	let mood = 0;
 	/** Seconds since things began to rise. */
@@ -600,6 +604,12 @@ export async function createTown(o: Options) {
 		// The stars stay where they are while the planets spin by themselves, but pass by as they travel
 		air.uniforms.turn.value = (spun - eye.turn) / (Math.PI * 2) + orbit.year;
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
+		const dots = renderer.getPixelRatio();
+		wordBoxes.forEach(({ x, y, right, bottom, stays }, i) => {
+			// The title only shows at the planets, so its place comes in from above
+			const up = (stays ? 1 - fly : fly) * frameBox.hero;
+			air.uniforms.words.value[i].set(x, y - up, right, bottom - up).multiplyScalar(dots);
+		});
 		glow.frame();
 		renderer.clear();
 		rocket.place(fly, width, height, clock, camera, eye.span);
@@ -682,6 +692,21 @@ export async function createTown(o: Options) {
 			size: box.width,
 			free: box.height - box.width,
 			hero: page.height
+		});
+		// The letters themselves, because a block is as wide as the page
+		const letters = document.createRange();
+		o.words.slice(0, WORDS).forEach((el, i) => {
+			letters.selectNodeContents(el);
+			const b = letters.getBoundingClientRect();
+			const stays = !o.hero.contains(el);
+			const from = stays ? c : page;
+			wordBoxes[i] = {
+				x: b.left - from.left,
+				y: b.top - from.top,
+				right: b.right - from.left,
+				bottom: b.bottom - from.top,
+				stays
+			};
 		});
 	};
 	const resize = () => {
