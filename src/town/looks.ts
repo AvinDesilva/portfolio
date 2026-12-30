@@ -21,6 +21,8 @@ interface Look {
 	helmet?: boolean;
 	/** Its tall parts let what is behind them through where they stand between you and the ground. */
 	thin?: boolean;
+	/** The light of a projector, from its lamp at height 0 down to -1: narrow at the top, and thinner further down. */
+	beam?: boolean;
 	/** Drawn on every other pixel only. */
 	dots?: boolean;
 	/** Lit by the nearest lamp. */
@@ -126,7 +128,9 @@ export function createLooks() {
 		grown: { value: 0 },
 		lampLight: { value: new Color() },
 		bulb: { value: new Color() },
-		relief: { value: heightMap() }
+		relief: { value: heightMap() },
+		/** How strong the light of the hero's projector is. */
+		beam: { value: 0 }
 	};
 
 	/** Small additions to three's own materials. */
@@ -139,6 +143,7 @@ export function createLooks() {
 				${look.hue ? 'varying float flatX;' : ''}
 				${look.thin ? 'varying float high;\nvarying float facing;' : ''}
 				${look.lamp ? 'varying vec3 lampAt;' : ''}
+				${look.beam ? 'varying vec2 ray;' : ''}
 				${look.ball ? 'varying vec3 flatBall;' : ''}`;
 			let move = '';
 			// Gusts travel over the islands the same way as the clouds in `sky.ts`. A plant leans with a gust and
@@ -173,6 +178,10 @@ export function createLooks() {
 				flow = normal;
 				float fallen = ${LONGEST.toFixed(1)} * normal.y / length(normal.xz);
 				transformed.xz += normalize(normal.xz) * sin(fallen * 5.0 - time * 8.5) * 0.05 * clamp(fallen, 0.0, 2.0);`;
+			if (look.beam)
+				move += `
+				ray = vec2(position.x * 2.0, -position.y);
+				transformed.x *= mix(0.1, 1.0, -position.y);`;
 			shader.vertexShader = shader.vertexShader
 				.replace(
 					'#include <common>',
@@ -310,6 +319,22 @@ export function createLooks() {
 					`#include <opaque_fragment>
 					if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;`
 				);
+			// Bands of light run down it, and all of it is a pattern of dots
+			if (look.beam)
+				fragment = fragment
+					.replace('#include <common>', '#include <common>\nuniform float beam;')
+					.replace(
+						'#include <opaque_fragment>',
+						`#include <opaque_fragment>
+					{
+						float band = step(0.5, fract(ray.y * 5.0 - time * 0.9)) * 0.12;
+						float see = (mix(0.8, 0.22, ray.y) + band) * beam;
+						vec2 q = floor(mod(gl_FragCoord.xy, 4.0));
+						vec2 a = mod(q, 2.0);
+						vec2 c = floor(q / 2.0);
+						if ((4.0 * mod(a.x * 2.0 + a.y * 3.0, 4.0) + mod(c.x * 2.0 + c.y * 3.0, 4.0) + 0.5) / 16.0 > see) discard;
+					}`
+					);
 			fragment = fragment.replace('#include <lights_fragment_begin>', STARLIT);
 			// The picture remembers what shines, for `glow.ts`
 			if (!look.fall)
@@ -342,6 +367,10 @@ export function createLooks() {
 		/** Whatever is up in space. */
 		space: lit({}),
 		board: lit({ board: true }),
+		/** The hero's saucer, who sits in it, and the light of its projector. They have a light of their own. */
+		plates: lit({ board: true }),
+		guest: dress(new MeshLambertMaterial(), { board: true }),
+		beam: bright({ beam: true, shines: 0.25 }),
 		/** For animals, whose colours come with each shape. */
 		fur: dress(new MeshLambertMaterial(), { lamp: true }),
 		/** For parts of animals that bend, and have a colour for each point. */

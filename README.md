@@ -1,6 +1,7 @@
 # Avin's planets
 
-A portfolio in two parts. First comes who Avin is, with a rocket that flies down to the second part: two small jungle
+A portfolio in two parts. First comes who Avin is, with a picture
+that a monkey projects from its saucer, and a rocket that flies down to the second part: two small jungle
 planets where monkeys in space suits do the work. The workshop holds projects and the library holds notes.
 
 ```
@@ -23,6 +24,7 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/steer.ts`                                              | The hand, which makes a drag pull the planets along, and the button that opens the see-through ones, which move, turn, zoom and recenter the planets, and the flat view.                                                                  |
 | `src/tour.ts`                                               | On a first visit, the hands that show each gesture and wait for it. `#gestures` shows them again.                                                                                                                                         |
 | `src/gallery.ts`                                            | Plays each project's clips and opens its pictures large.                                                                                                                                                                                  |
+| `src/contact.ts`                                            | The picture in the hero: it glitches and asks "Contact?" when pointed at, and a click or tap shows the ways to write.                                                                                                                     |
 | `src/town/islands/`                                         | One file for each planet, what has to be on them (`features.ts`), where that stands (`layouts.json`, put together in `plan.ts`), extra things that fill the gaps (`decor.ts`), and the list of all of them with every view in `index.ts`. |
 | `src/town/planner.ts`                                       | Lays out a planet: bends the ways monkeys take and finds a place for everything. Only `npm run planets` uses it, never the page.                                                                                                          |
 | `src/town/globe.ts`                                         | Where the planets are, from which side their far star shines, and how their flat maps are wrapped around them.                                                                                                                            |
@@ -33,6 +35,7 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/town/ferry.ts`                                         | The timetable of the rocket between the planets: where it is at any time, and who sits in it.                                                                                                                                             |
 | `src/town/shuttle.ts`                                       | That rocket itself, with its lid and flames.                                                                                                                                                                                              |
 | `src/town/pilot.ts`                                         | The monkey in the saucer that circles both planets.                                                                                                                                                                                       |
+| `src/town/host.ts`                                          | The monkey who flies a saucer into the hero, stops, and pulls a lever that projects the picture. It has a scene of its own, measured by where the page has `.picture`.                                                                    |
 | `src/town/space.ts`                                         | The balls the planets are made of, the moon and the hero's rocket.                                                                                                                                                                        |
 | `src/town/crowd.ts`                                         | Draws all animals together. `Creature` is what every animal is built on.                                                                                                                                                                  |
 | `src/town/banana.ts`                                        | The shape of a banana, for animals (`who.banana`) and for the planets (`b.banana`).                                                                                                                                                       |

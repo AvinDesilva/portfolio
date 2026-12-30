@@ -1253,7 +1253,7 @@ html:not(.live) :is(#launch, #home) {
 }
 html:not(.live) .porthole {
 	width: 200px;
-	justify-self: start;
+	padding: 0;
 }
 .live #hero {
 	opacity: 1;
@@ -1292,23 +1292,196 @@ html:not(.live) .porthole {
 	max-width: 34ch;
 	font-size: clamp(1.05rem, 1.35vw, 1.3rem);
 }
+/* The picture, with room above it for the saucer that projects it */
 .porthole {
+	--size: min(30vw, 42svh);
 	justify-self: center;
-	width: min(33vw, 56vh);
-	aspect-ratio: 1;
-	overflow: hidden;
-	clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-	background: #c6cede;
-	padding: 14px;
+	width: var(--size);
+	padding-top: calc(var(--size) * 0.72);
 }
-.porthole img {
+.picture {
+	position: relative;
+	aspect-ratio: 1;
+	isolation: isolate;
+}
+.picture::before,
+.picture::after,
+.picture img {
 	display: block;
 	width: 100%;
 	height: 100%;
+	clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+.picture img {
 	image-rendering: pixelated;
 	object-fit: cover;
-	clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-	background: #46309a;
+	background: rgb(70 48 154 / 0.85);
+	transition: filter 0.2s;
+}
+/* The lines of a projected picture, and torn strips of it while it glitches */
+.picture::before,
+.picture::after {
+	content: '';
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	pointer-events: none;
+}
+.picture::before {
+	background: repeating-linear-gradient(rgb(141 243 255 / 0.13) 0 2px, transparent 2px 5px);
+}
+.picture::after {
+	background: url('./assets/me.png') center / cover;
+	image-rendering: pixelated;
+	opacity: 0;
+}
+#contact {
+	position: absolute;
+	z-index: 2;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+#contact span,
+#ways a {
+	padding: 7px 16px 9px;
+	background: var(--sand);
+	color: var(--deep);
+	font: 600 clamp(1.15rem, 1.7vw, 1.5rem)/1.2 var(--pixel);
+	text-decoration: none;
+	white-space: nowrap;
+}
+#contact span {
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+/* The question again, with the two ways to write below it */
+#ways {
+	position: absolute;
+	z-index: 3;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	gap: 8px;
+	text-align: center;
+	translate: -50% -50%;
+	visibility: hidden;
+}
+#ways span {
+	color: var(--sand);
+	font: 600 clamp(1.15rem, 1.7vw, 1.5rem)/1.2 var(--pixel);
+}
+#ways a:hover {
+	background: var(--orange);
+}
+.picture.pointed img {
+	filter: brightness(0.48);
+}
+.picture.pointed #contact span {
+	opacity: 1;
+}
+.picture.asked #contact span {
+	visibility: hidden;
+}
+.picture.asked #ways {
+	visibility: visible;
+}
+html:not(.live) :is(#contact, #ways),
+html:not(.live) .picture::before {
+	display: none;
+}
+/* Nothing is there until the projector comes on */
+:is(.opening, .live):not(.shown) .picture {
+	visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.live.shown .picture {
+		animation: project 0.7s steps(9) both;
+	}
+	.picture.pointed img {
+		animation: shiver 1.9s steps(1) infinite;
+	}
+	.picture.pointed::after {
+		animation: tear 1.9s steps(1) infinite;
+	}
+	@keyframes project {
+		0% {
+			opacity: 0;
+			transform: scale(1.06, 0.03);
+		}
+		35% {
+			opacity: 0.8;
+			transform: scale(1.05, 0.1) translateX(-3%);
+		}
+		65% {
+			opacity: 0.7;
+			transform: scale(0.98, 1.04) translateX(2%);
+		}
+		100% {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	@keyframes shiver {
+		0%,
+		12%,
+		58%,
+		66% {
+			transform: none;
+		}
+		4%,
+		62% {
+			transform: translateX(1.5%);
+		}
+		8% {
+			transform: translateX(-1.2%) skewX(-1.5deg);
+		}
+	}
+	@keyframes tear {
+		0%,
+		14%,
+		55%,
+		70% {
+			opacity: 0;
+		}
+		2% {
+			opacity: 0.75;
+			clip-path: inset(22% 6% 66% 6%);
+			transform: translateX(-6%);
+			filter: hue-rotate(150deg) saturate(3);
+		}
+		6% {
+			opacity: 0.75;
+			clip-path: inset(48% 4% 40% 4%);
+			transform: translateX(5%);
+			filter: hue-rotate(280deg) saturate(3);
+		}
+		10% {
+			opacity: 0.75;
+			clip-path: inset(70% 8% 18% 8%);
+			transform: translateX(-4%);
+			filter: hue-rotate(150deg) saturate(3);
+		}
+		58% {
+			opacity: 0.75;
+			clip-path: inset(34% 5% 58% 5%);
+			transform: translateX(6%);
+			filter: hue-rotate(280deg) saturate(3);
+		}
+		64% {
+			opacity: 0.75;
+			clip-path: inset(60% 5% 30% 5%);
+			transform: translateX(-5%);
+			filter: hue-rotate(150deg) saturate(3);
+		}
+	}
 }
 #launch {
 	position: absolute;
@@ -1389,11 +1562,8 @@ html:not(.live) .porthole {
 		padding: 28px 24px 170px;
 	}
 	.porthole {
-		order: -1;
-		justify-self: start;
 		/* What the words and the rocket leave free on a short screen */
-		width: clamp(80px, 100svh - 445px, min(58vw, 34svh));
-		padding: 9px;
+		--size: clamp(92px, (100svh - 430px) / 1.72, min(60vw, 34svh));
 	}
 	.live #hero h1 {
 		font-size: clamp(2.7rem, 13.5vw, 4rem);
