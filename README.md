@@ -58,6 +58,7 @@ npm run trial    # let every monkey try every spot, and play two hours of life
 | `src/town/looks.ts`, `moods.ts`                             | The materials that everything shares, and the colours the dice switch between.                                                                                                                                                            |
 | `src/town/kit.ts`                                           | `Batch`, which merges many small shapes into one mesh, and the palette.                                                                                                                                                                   |
 | `src/town/land.ts`, `plants.ts`, `furniture.ts`, `signs.ts` | Parts to build a planet from.                                                                                                                                                                                                             |
+| `src/town/terino.ts`                                        | The wall of cards at Terino's bench, and Biscuit, its robot pup.                                                                                                                                                                          |
 | `src/town/sky.ts`                                           | The colours of space, with its stars.                                                                                                                                                                                                     |
 | `src/town/water.ts`                                         | Falling water: the shape of a stream, and the drops and foam around it.                                                                                                                                                                   |
 
@@ -84,7 +85,8 @@ always on top.
 `npm run planets -- library 12` tries other layouts for one planet, from number 12 on. Run `npm run trial` afterwards,
 because a layout can leave a monkey without a way to its work. Then take the next number.
 
-`plot1` to `plot3` are fenced plots with building material, kept for something new. To build there, give the new thing
+`plot1` to `plot3` are fenced plots with building material, kept for something new. Terino stands where the workshop had its
+`plot1`. To build there, give the new thing
 that place in `features.ts` instead of the plot.
 
 ## Hills and cracks

@@ -31,9 +31,19 @@ const plots: Features = {
 	plot3: { from: [0, 0], near: ['top', 'low'], takes: [0, 0, 3.2, 2.5] }
 };
 
+const { plot1: _, ...open } = plots;
 const workshop: Features = {
 	pad,
-	...plots,
+	// Stands where the first plot was
+	terino: {
+		from: [0, 0],
+		near: ['between'],
+		deck: [0, 0, 3.2, 2.5],
+		points: { terino: [-0.45, 0.02], byTerino: [-1.05, 0.75], terinoGate: [-0.35, 0.95] },
+		doors: ['terinoGate'],
+		ways: [['terinoGate', 'terino', 'byTerino', 'terinoGate']]
+	},
+	...open,
 	battle: {
 		from: [-1.8, -1],
 		near: ['north'],

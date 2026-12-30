@@ -27,6 +27,7 @@ import type { Troop } from '../crowd';
 import { smooth, spell } from '../ease';
 import { greatTree, potted } from '../plants';
 import { toolbox } from '../props';
+import { cardWall, pup } from '../terino';
 import { bookTool, Spot, Tool } from '../spots';
 import type { Island } from '.';
 
@@ -73,7 +74,7 @@ function landscape(b: Batch, glow: Batch) {
 		trees: 22
 	});
 	on('pad', () => launchpad(b, glow));
-	for (const id of ['plot1', 'plot2', 'plot3'] as const) on(id, () => plot(b, glow, id));
+	for (const id of ['plot2', 'plot3'] as const) on(id, () => plot(b, glow, id));
 	on('tree', () => greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), seeded(6)));
 	on('cart', () => cart(b, 3.1, 6.2, 1.65));
 	on('logs', () => {
@@ -788,6 +789,39 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 		return { cratesSpot };
 	});
 
+	const deal = on('terino', () => {
+		// Terino: a wall of cards to find three that match, and the robot pup who dares you to
+		const match = cardWall(b, glow, crew, 0, -0.7);
+		const biscuit = pup(b, crew, 1.02, 0.3, -0.35);
+		const card = new Tool(crew, 'hand', [-0.25, y + 1.02, -0.6], [-0.42, 0, 0]);
+		crew.hang('box', card.node, ink.paper, [0.2, 0.26, 0.02], [0, -0.02, 0.05]);
+		crew.hang('box', card.node, ink.red, [0.09, 0.09, 0.03], [0, -0.02, 0.05]);
+		new Spot(crew, {
+			name: 'finding a match',
+			at: [-0.45, y, 0.02],
+			facing: Math.PI,
+			door: 'terino',
+			ask: 'byTerino',
+			next: ['counting coins', 'pressing the buttons'],
+			mime: 'big',
+			fills: 'play',
+			tool: card,
+			act(who, t) {
+				// Points from card to card, and now and then looks at the one in its hand
+				const along = Math.sin(t * 0.8);
+				const check = spell(t, 7, 2);
+				who.grab(0, -0.1 + along * 0.22, 0.6 - check * 0.3 + Math.sin(t * 1.7) * 0.06, 0.52);
+				who.grab(1, 0.26, 0.12 + check * 0.2, 0.42);
+				who.head.rotation.set(check * 0.35 - 0.2, along * -0.25 * (1 - check) - check * 0.2, 0);
+				who.look(0, 0, 0.4);
+			}
+		});
+		return (t: number) => {
+			match(t);
+			biscuit(t);
+		};
+	});
+
 	life
 		.add(player, battleSpot, [judgeSpot, coinSpot])
 		.add(judge, judgeSpot, [battleSpot, drawingSpot])
@@ -815,6 +849,7 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 	return (t: number, lit: number) => {
 		const step = Math.min(0.1, Math.max(0, t - then));
 		then = t;
+		deal(t);
 		for (const { bar, x, high } of bars) {
 			const tall = bar.scale.y + (high * 0.3 - bar.scale.y) * (1 - Math.exp(-step * 6));
 			bar.scale.set(0.1, tall, 0.02);
@@ -1058,6 +1093,12 @@ export const workshop: Island = {
 			label: [1.35, 2.5, 2.05],
 			look: [1.6, 1, 2.05],
 			spots: ['framing the house', 'hammering']
+		},
+		terino: {
+			site: 'terino',
+			label: [0, 2.9, -1.1],
+			look: [0.1, 1.25, -0.5],
+			spots: ['finding a match']
 		}
 	},
 	trail,
