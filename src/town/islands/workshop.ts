@@ -842,14 +842,10 @@ function furnish(b: Batch, glow: Batch, crew: Troop, life: Life) {
 				who.look(won * 0.8, 0, 0.4 + won * 0.4 - lost);
 			}
 		});
-		const [vx, vz] = put(plan.terino, 1.02, 0.3);
-		const voice = { bench: 'terino', at: new Vector3(vx, y - 0.1, vz), line: '' };
-		crew.voice = voice;
 		return (t: number) => {
 			if (!spot.who) game.stop(t);
 			wall();
 			biscuit(t);
-			voice.line = game.line(t);
 		};
 	});
 

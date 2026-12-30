@@ -184,8 +184,6 @@ export class Troop {
 	spots: Spot[] = [];
 	/** What its animals decide to do, if they do. */
 	life?: Life;
-	/** What someone here says in words, below which point of their flat map, and at which bench it can be read. */
-	voice?: { bench: string; at: Vector3; line: string };
 	/** Whether shapes have come or gone since it was last lined up to be drawn. */
 	changed = false;
 	/** Moves this troop to time `t`. `lit` goes from 0 to 1 once everything has risen. */

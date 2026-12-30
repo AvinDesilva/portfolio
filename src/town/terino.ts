@@ -31,29 +31,30 @@ const MISSES = [
 	[0, 3, 1]
 ];
 
-type Mood = 'idle' | 'smug' | 'happy' | 'shock';
-/** What Biscuit says, mostly in the words of the game. */
-const LINES = {
-	hello: 'Who’s brave enough to climb?',
-	dare: [
-		'I hid one match in there. Go fetch.',
-		'Find one match. Bet you can’t.',
-		'No rush. Sniff it out.',
-		'Time to overthink.'
-	],
-	happy: ['Good nose!', 'Fine, you got me.', 'Treats for you, points for me.'],
-	smug: ['I win that one.', 'Woof. Need a little help?'],
-	shock: ['You climbed the whole thing!'],
-	bye: 'Come back for a rematch.'
+/** What Biscuit feels. It never speaks: its eyes, ears and body show it. */
+type Mood = 'idle' | 'hello' | 'dare' | 'watch' | 'happy' | 'smug' | 'shock' | 'bye';
+/**
+ * How it holds itself in each mood. `ears` go from 0, hanging, to 1, straight up, the left one first. `lean` tips the
+ * whole body forward, `nod` lowers the head and `tilt` lays it to one side.
+ */
+const POSES: Record<Mood, { ears: [number, number]; lean: number; nod: number; tilt: number }> = {
+	idle: { ears: [0.1, 0.1], lean: 0, nod: -0.08, tilt: 0 },
+	hello: { ears: [0.85, 0.85], lean: 0.05, nod: -0.25, tilt: 0.3 },
+	dare: { ears: [0.75, 0.1], lean: 0.3, nod: -0.2, tilt: 0.2 },
+	watch: { ears: [0.45, 0.45], lean: 0.12, nod: -0.15, tilt: 0 },
+	happy: { ears: [0.6, 0.6], lean: -0.05, nod: -0.25, tilt: 0 },
+	smug: { ears: [0.3, 0.3], lean: -0.22, nod: -0.2, tilt: 0.2 },
+	shock: { ears: [1, 1], lean: -0.12, nod: -0.2, tilt: 0 },
+	bye: { ears: [-0.08, -0.08], lean: 0.1, nod: 0.25, tilt: -0.22 }
 };
 /** How the rounds end, one after the other. */
 const ENDS = ['happy', 'smug', 'happy', 'shock', 'smug', 'happy', 'happy'] as const;
-/** Seconds that a round takes, when each card is picked in it, and when Biscuit has its say. */
+/** Seconds that a round takes, when each card is picked in it, and when Biscuit shows what it thinks. */
 const ROUND = 9;
 const PICKS = [2.4, 3.5, 4.6];
-const SAID = 5.6;
+const TOLD = 5.6;
 const GONE = 8.3;
-/** Seconds to settle in before the first round, and for which Biscuit says goodbye. */
+/** Seconds to settle in before the first round, and for which Biscuit is sorry that they left. */
 const HELLO = 3;
 const BYE = 3;
 
@@ -95,22 +96,16 @@ export class Game {
 	get aim() {
 		const { u, cards } = this.round;
 		const i = PICKS.filter((at) => u >= at - 0.6).length - 1;
-		if (i < 0 || u > SAID) return null;
+		if (i < 0 || u > TOLD) return null;
 		return { from: cards[i - 1], to: cards[i], k: smooth((u - PICKS[i] + 0.6) / 0.6) };
 	}
 	mood(t: number): Mood {
 		const { on, u, end } = this.round;
-		if (!on) return t - this.left < BYE ? 'happy' : 'idle';
-		if (u >= SAID && u < GONE) return end;
-		return u >= 0 && u < PICKS[0] ? 'smug' : 'idle';
-	}
-	line(t: number) {
-		const { on, u, n, end } = this.round;
-		if (!on) return t - this.left < BYE ? LINES.bye : '';
-		if (u < 0) return u > 0.4 - HELLO ? LINES.hello : '';
-		if (u < PICKS[1]) return LINES.dare[n % LINES.dare.length];
-		const lines = LINES[end];
-		return u >= SAID && u < GONE ? lines[n % lines.length] : '';
+		if (!on) return t - this.left < BYE ? 'bye' : 'idle';
+		if (u < 0) return 'hello';
+		if (u < PICKS[0] - 0.6) return 'dare';
+		if (u < TOLD) return 'watch';
+		return u < GONE ? end : 'idle';
 	}
 }
 
@@ -187,7 +182,7 @@ export function cardWall(b: Batch, glow: Batch, crew: Troop, game: Game, x: numb
 	);
 	return () => {
 		const { on: played, u, end, cards } = game.round;
-		const shown = u < SAID ? 0 : end === 'smug' ? 2 : 1;
+		const shown = u < TOLD ? 0 : end === 'smug' ? 2 : 1;
 		rims.forEach((three, color) =>
 			three.forEach((rim, i) => {
 				const lit = played && color === shown && u >= PICKS[i];
@@ -195,7 +190,7 @@ export function cardWall(b: Batch, glow: Batch, crew: Troop, game: Game, x: numb
 				const [cx, up] = place(cards[i]);
 				const [ry, rz] = on(up, 0.06);
 				// Three that don't match shake
-				const shake = color === 2 ? Math.sin(u * 40) * 0.03 * (1 - smooth((u - SAID) / 0.6)) : 0;
+				const shake = color === 2 ? Math.sin(u * 40) * 0.03 * (1 - smooth((u - TOLD) / 0.6)) : 0;
 				rim.position.set(x + cx + shake, FLOOR + ry, z + rz);
 				rim.rotation.x = -LEAN;
 				rim.scale.set((WIDE + 0.07) * k + 0.001, (HIGH + 0.07) * k + 0.001, 0.02);
@@ -228,8 +223,12 @@ export function pup(b: Batch, crew: Troop, game: Game, x: number, z: number, ry:
 	const head = joint(dog, 0, 0.42, 0.02);
 	crew.hang('ball', head, white, [0.31, 0.26, 0.25], [0, 0.2, 0]);
 	crew.hang('ball', head, ink.dark, [0.24, 0.15, 0.1], [0, 0.19, 0.18]);
-	for (const s of [-1, 1])
-		crew.hang('ball', head, ears, [0.065, 0.17, 0.09], [s * 0.31, 0.17, 0], [0, 0, s * 0.25]);
+	// Each ear turns at its upper end, where it meets the head
+	const flaps = [-1, 1].map((side) => {
+		const ear = joint(head, side * 0.27, 0.29, 0);
+		crew.hang('ball', ear, ears, [0.07, 0.19, 0.095], [side * 0.02, -0.14, 0]);
+		return { side, ear };
+	});
 	// It has no mouth: the two lights on its screen do all the talking
 	const eyes = [-1, 1].map((side) => {
 		const eye = joint(head, side * 0.09, 0.2, 0.275);
@@ -246,47 +245,101 @@ export function pup(b: Batch, crew: Troop, game: Game, x: number, z: number, ry:
 			);
 		crew.hang('spark', round, '#8df3ff', [0.12, 0.13, 0.02], [0, 0, 0.005]);
 		crew.hang('box', round, ink.dark, [0.045, 0.05, 0.02], [0, 0, 0.012]);
-		return { side, open, arch, round };
+		return { side, eye, open, arch, round };
 	});
 	const show = (o: Object3D, on: boolean) => o.scale.setScalar(on ? 1 : 0.001);
+	dog.rotation.order = 'YXZ';
 	let mood: Mood = 'idle';
 	let since = 0;
 	let last = 0;
-	/** How far it looks over to whoever plays, from 0 to 1. */
-	let glance = 0;
+	/** How it holds itself now, on its way to the pose of its mood, and how far it looks over to the cards. */
+	const held = { left: 0.1, right: 0.1, lean: 0, nod: -0.08, tilt: 0, glance: 0 };
 	return (t: number) => {
 		const now = game.mood(t);
 		if (now !== mood) [mood, since] = [now, t];
 		const u = t - since;
 		const step = Math.min(0.1, Math.max(0, t - last));
 		last = t;
-		const { on, u: at } = game.round;
-		const watches = on && mood === 'idle' && at > 0;
-		glance += ((watches ? 1 : 0) - glance) * (1 - Math.exp(-step * 5));
+		const at = game.round.u;
+		const pose = POSES[mood];
+		const near = (from: number, to: number, speed: number) =>
+			from + (to - from) * (1 - Math.exp(-step * speed));
+		held.left = near(held.left, pose.ears[0], 11);
+		held.right = near(held.right, pose.ears[1], 11);
+		held.lean = near(held.lean, pose.lean, 8);
+		held.nod = near(held.nod, pose.nod, 8);
+		held.tilt = near(held.tilt, pose.tilt, 7);
+		held.glance = near(held.glance, mood === 'watch' ? 1 : 0, 6);
 
-		// Two hops for a match, one high one with a turn when it can't believe it, and a shake of the head for none
-		const hops =
-			mood === 'happy' && u < 1.2 ? Math.abs(Math.sin((u / 1.2) * Math.PI * 2)) * 0.16 : 0;
-		const leap = mood === 'shock' && u < 0.9 ? Math.sin((u / 0.9) * Math.PI) * 0.38 : 0;
-		dog.position.y = FLOOR + 0.1 + hops + leap;
-		dog.rotation.y = ry + (mood === 'shock' ? smooth(u / 0.9) * Math.PI * 2 : 0);
-		const no = mood === 'smug' && at >= SAID ? Math.sin(u * 9) * 0.3 * (1 - smooth(u - 0.8)) : 0;
-		head.rotation.set(
-			-0.08,
-			Math.sin(t * 0.6) * 0.3 * (1 - glance) - glance * 0.8 + no,
-			Math.sin(t * 0.9) * 0.1 + (mood === 'smug' ? 0.14 * smooth(u / 0.4) : 0)
+		/** From 1 down to 0 after each card that is picked: it starts, and its ears shoot up. */
+		let start = 0;
+		if (mood === 'watch')
+			for (const pick of PICKS) if (at >= pick) start = 1 - smooth((at - pick) / 0.55);
+		/** It can hardly wait once the third card is picked. */
+		const thrill = mood === 'watch' ? smooth((at - PICKS[2]) / 0.5) : 0;
+
+		// Little hops for a hello, big ones for a match, and a leap with a turn when it can't believe it
+		let up = 0;
+		if (mood === 'hello' && u < 0.9) up = Math.abs(Math.sin((u / 0.9) * Math.PI * 2)) * 0.09;
+		if (mood === 'happy' && u < 1.8) up = Math.abs(Math.sin((u / 1.8) * Math.PI * 3)) * 0.2;
+		if (mood === 'shock' && u > 0.25 && u < 1.15)
+			up = Math.sin(((u - 0.25) / 0.9) * Math.PI) * 0.42;
+		up += start * 0.03;
+		// Ducks before the leap, stretches in the air, and sinks together when it is left alone
+		const ducks = mood === 'shock' ? Math.sin(Math.min(1, u / 0.25) * Math.PI) * 0.22 : 0;
+		const sunk = mood === 'bye' ? 0.1 * smooth(u / 0.5) * (1 - smooth((u - 2.4) / 0.6)) : 0;
+		const tall = 1 + Math.min(0.12, up * 0.45) - ducks - sunk + Math.sin(t * 2.2) * 0.012;
+		dog.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
+		dog.position.y = FLOOR + 0.1 + up;
+		const joy = mood === 'happy' ? 1 - smooth((u - 2) / 0.5) : 0;
+		dog.rotation.set(
+			held.lean,
+			ry + (mood === 'shock' ? smooth((u - 0.25) / 0.9) * Math.PI * 2 : 0),
+			Math.sin(u * 10.5) * 0.16 * joy +
+				(mood === 'dare' ? Math.sin(u * 7) * 0.07 : 0) +
+				Math.sin(t * 38) * 0.018 * thrill
 		);
-		const wag = mood === 'happy' || mood === 'shock' ? 16 : 5;
-		tail.rotation.z = Math.sin(t * wag) * 0.35;
+
+		// Shakes its head slowly over three that don't match
+		const no = mood === 'smug' ? Math.sin(u * 8) * 0.42 * (1 - smooth((u - 1.3) / 0.5)) : 0;
+		head.rotation.set(
+			held.nod,
+			Math.sin(t * 0.6) * (mood === 'idle' ? 0.3 : 0.05) - held.glance * 0.8 + no,
+			held.tilt + Math.sin(t * 0.9) * 0.05
+		);
+		// Ears: they flap with joy, one waggles for a dare, and both twitch at each card
+		const flap = Math.sin(u * 21) * 0.22 * joy;
+		const waggle = mood === 'dare' ? Math.sin(u * 13) * 0.12 : 0;
+		for (const { side, ear } of flaps) {
+			const raised = (side < 0 ? held.left + waggle : held.right) + flap;
+			ear.rotation.z = side * (0.25 + 2.3 * Math.min(1.05, raised + start * 0.35 + thrill * 0.25));
+		}
+		const wag = mood === 'happy' || mood === 'shock' || mood === 'hello' ? 16 : 5;
+		tail.rotation.z = Math.sin(t * wag) * (mood === 'bye' ? 0.08 : 0.35);
+
 		const blink = t % 3.7 < 0.14;
-		for (const { side, open, arch, round } of eyes) {
+		for (const { side, eye, open, arch, round } of eyes) {
 			show(arch, mood === 'happy');
 			show(round, mood === 'shock');
-			show(open, mood === 'idle' || mood === 'smug');
-			if (mood === 'idle' && blink) open.scale.y = 0.12;
+			show(open, mood !== 'happy' && mood !== 'shock');
+			open.rotation.z = 0;
+			// They grow at each card, and look over to the wall with the head
+			eye.scale.setScalar(1 + start * 0.35 + thrill * 0.25);
+			eye.position.x = side * 0.09 - held.glance * 0.025;
+			if (mood === 'hello') open.scale.setScalar(1.2);
 			// Half shut, the inner corners lowest
-			if (mood === 'smug') open.scale.set(1.3, 0.45, 1);
-			open.rotation.z = mood === 'smug' ? side * 0.3 : 0;
+			if (mood === 'dare' || mood === 'smug') {
+				open.scale.set(1.4, 0.45, 1);
+				open.rotation.z = side * 0.35;
+			}
+			// The outer corners lowest
+			if (mood === 'bye') {
+				open.scale.set(1.3, 0.55, 1);
+				open.rotation.z = side * -0.45;
+			}
+			// One wink with the dare
+			if (mood === 'dare' && side > 0 && u > 0.9 && u < 1.25) open.scale.y = 0.12;
+			if (blink && (mood === 'idle' || mood === 'hello')) open.scale.y = 0.12;
 		}
 	};
 }
