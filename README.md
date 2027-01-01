@@ -121,7 +121,8 @@ download.
 - **Pixels are big.** The picture is drawn small and enlarged (`PIXEL` in `src/town/index.ts`).
 - **Nothing is made anew on each frame.** Work things out once, outside the function that moves an animal.
 
-Shadows are drawn again only when the light comes from a slightly different side, and at most eleven times a second. The loop runs at half speed until something is touched,
+Shadows are drawn again only when the light has turned far enough to see (`SHADE` in `src/town/index.ts`), so the closer the
+view, the more often. While someone turns the view that is nearly every frame. The loop runs at half speed until something is touched,
 stops while the tab is hidden or a picture covers the planets, and draws fewer pixels on a phone that can't keep up.
 Planets are built one at a time, so the page still answers while it opens. Nothing moves by itself when the visitor asks
 for reduced motion.

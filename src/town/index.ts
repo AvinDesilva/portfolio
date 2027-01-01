@@ -143,8 +143,11 @@ const REACH = 24;
 const SPIN = -(Math.PI * 2) / 120;
 /** Seconds for one year. The view goes along with the planets, so the stars pass by behind them. */
 const YEAR = 180;
-/** How far the light may turn before the shadows are drawn again, as an angle, and how many milliseconds that waits. */
-const SHADE = { step: 0.012, wait: 90 };
+/**
+ * How far the light may turn before the shadows are drawn again, as an angle for each unit of `eye.span`. The tip of a
+ * shadow 4 long moves by half a pixel of the page then, however close you are, so nobody sees it jump.
+ */
+const SHADE = 1 / 8;
 /** Seconds until everything stands in its place after the page opens. */
 const RISEN = 4;
 /** From 0 to 1, going a little too far before it settles. */
@@ -380,9 +383,8 @@ export async function createTown(o: Options) {
 	/** How far the planets have spun by themselves since they were last shown from the front, and in all. */
 	let drift = 0;
 	let spun = 0;
-	/** Where the planets are, and when their shadows were last drawn. */
+	/** Where the planets are. */
 	const orbit: Orbit = { wide: 0, apart: 0, year: 0.1 };
-	let shaded = 0;
 	const seated = (id: Port, to: Vector3) => seat(id, orbit, clamp(eye.tilt, -1, 1), to);
 	/** How fast they do, from 0 to 1. They stop while someone turns them or looks at a project. */
 	let pace = 1;
@@ -633,10 +635,7 @@ export async function createTown(o: Options) {
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
 		const now = performance.now();
-		if ((snap || now - shaded > SHADE.wait) && shade(snap ? 0 : SHADE.step)) {
-			shaded = now;
-			sun.shadow.needsUpdate = true;
-		}
+		if (shade(snap ? 0 : eye.span * SHADE)) sun.shadow.needsUpdate = true;
 		for (const target of targets) target.position.copy(hearts[target.name as Port]);
 		for (const one of signs) one.turn(camera);
 		air.uniforms.time.value = clock;
