@@ -1,4 +1,4 @@
-import { Group, Object3D, type Material } from 'three';
+import { Group, LatheGeometry, Object3D, Vector2, type Material } from 'three';
 import type { Troop } from './crowd';
 import { rocketAt, type Moment } from './ferry';
 import { SPACE } from './globe';
@@ -6,20 +6,32 @@ import { Batch } from './kit';
 
 const PALE = '#e9edf5';
 const RED = '#ef5a4a';
+const INSIDE = '#27406e';
 /** Height of the rim, which the lid lies on, and of the bench inside. */
 const RIM = 1.34;
 const BENCH = 0.92;
+
+/** A line turned all the way around the middle. Going up it faces outwards, and going down inwards. */
+const turned = (...line: [number, number][]) =>
+	new LatheGeometry(
+		line.map(([r, y]) => new Vector2(r, y)),
+		12
+	);
+/** A flat ring standing on `y`, with nothing in the middle. */
+const hoop = (b: Batch, inner: number, outer: number, h: number, color: string, y: number) =>
+	b.add(turned([inner, 0], [outer, 0], [outer, h], [inner, h], [inner, 0]), color, 0, y);
 
 /** The rocket that takes monkeys from one planet to the other: an open tub with a bench for two, and a glass lid. */
 export function shuttle(crew: Troop, material: Material, moment: Moment) {
 	const b = new Batch();
 	b.cyl(0.42, 0.62, 0.3, '#596480', 0, 0.2, 0, 10);
 	b.cyl(0.98, 0.6, 0.42, PALE, 0, 0.46, 0, 12);
-	b.cyl(1.06, 0.98, 0.34, PALE, 0, 0.88, 0, 12);
-	b.cyl(1.075, 1.05, 0.1, RED, 0, 0.98, 0, 12);
-	b.cyl(1.12, 1.12, 0.1, '#ffc94a', 0, RIM - 0.12, 0, 12);
-	// Hollow on top
-	b.cyl(0.95, 0.95, 0.02, '#27406e', 0, RIM - 0.03, 0, 12);
+	// Hollow on top, down to the bench
+	b.add(turned([0.98, 0.88], [1.06, 1.22]), PALE);
+	b.cyl(0.88, 0.88, 0.02, INSIDE, 0, 0.94, 0, 12);
+	b.add(turned([0.95, RIM - 0.03], [0.91, 1.22], [0.85, 0.9]), INSIDE);
+	hoop(b, 0.99, 1.075, 0.1, RED, 0.98);
+	hoop(b, 0.95, 1.12, 0.1, '#ffc94a', RIM - 0.12);
 	for (let i = 0; i < 4; i++)
 		b.at(0, 0, 0, (i / 4) * Math.PI * 2 + Math.PI / 4, () => {
 			b.box(0.13, 0.62, 0.5, RED, 0, 0.18, 0.86, [-0.35, 0, 0]);
@@ -34,7 +46,8 @@ export function shuttle(crew: Troop, material: Material, moment: Moment) {
 	const l = new Batch();
 	// Seen from the hinge at the back
 	l.at(0, 0, 1.05, 0, () => {
-		l.cyl(1.1, 1.12, 0.08, RED, 0, 0, 0, 12);
+		// Open in the middle, so that whoever sits there fits through
+		hoop(l, 0.96, 1.11, 0.08, RED, 0);
 		l.cyl(0.42, 0.62, 0.2, RED, 0, 1.36, 0, 10);
 		l.cyl(0, 0.42, 0.62, RED, 0, 1.56, 0, 10);
 		l.ball(0.09, '#ffc94a', 0, 2.2, 0, 1);
@@ -55,7 +68,7 @@ export function shuttle(crew: Troop, material: Material, moment: Moment) {
 	const glass = new Object3D();
 	joint.add(glass);
 	glass.position.copy(lid.position);
-	crew.hang('helmet', glass, '#ffffff', [1.06, 1.42, 1.06], [0, 0, 1.05]);
+	crew.hang('canopy', glass, '#ffffff', [1, 1.35, 1], [0, 0, 1.05]);
 	const flames = [
 		['#ff8a2a', 0.5],
 		['#ffd766', 0.34],
@@ -74,7 +87,7 @@ export function shuttle(crew: Troop, material: Material, moment: Moment) {
 		);
 		return flame;
 	});
-	crew.hang('box', joint, '#c9a27a', [1.7, 0.12, 0.6], [0, BENCH, -0.1]);
+	crew.hang('box', joint, '#c9a27a', [1.56, 0.12, 0.5], [0, BENCH + 0.02, -0.1]);
 
 	return {
 		ship,

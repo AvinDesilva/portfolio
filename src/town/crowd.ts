@@ -12,6 +12,7 @@ import {
 	Euler,
 	Frustum,
 	Group,
+	IcosahedronGeometry,
 	InstancedMesh,
 	LatheGeometry,
 	Material,
@@ -80,6 +81,32 @@ export const tailLine = (kind: keyof typeof TAILS) =>
 const tail = (parts: number, kind: keyof typeof TAILS) => () =>
 	new TubeGeometry(tailLine(kind), parts, 0.042, 5);
 
+/** A bubble of glass, cut into 180 flat facets. A little larger than 1, so the middle of a facet isn't far inside. */
+export const glassShape = () => {
+	const g = new IcosahedronGeometry(1.1, 2);
+	// No facet shares its corners with another, so each gets one direction of its own
+	g.computeVertexNormals();
+	return g;
+};
+
+/** The upper half of such a bubble, cut off straight, for the lid of the rocket. */
+const canopyShape = () => {
+	const { position } = glassShape().attributes;
+	const points: Vector3[] = [];
+	for (let i = 0; i < position.count; i += 3) {
+		const facet = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i + k));
+		const kept = facet.flatMap((a, k) => {
+			const b = facet[(k + 1) % 3];
+			const cut = a.y * b.y < 0 ? [a.clone().lerp(b, a.y / (a.y - b.y))] : [];
+			return a.y >= 0 ? [a, ...cut] : cut;
+		});
+		for (let k = 2; k < kept.length; k++) points.push(kept[0], kept[k - 1], kept[k]);
+	}
+	const g = new BufferGeometry().setFromPoints(points);
+	g.computeVertexNormals();
+	return g;
+};
+
 const shapes = {
 	ball: () => new SphereGeometry(1, 8, 6),
 	/** A coarser ball, for small things. */
@@ -87,7 +114,8 @@ const shapes = {
 	/** A finer ball, for what is seen up close. */
 	dot: () => new SphereGeometry(1, 9, 6),
 	skull: () => new SphereGeometry(1, 12, 8),
-	helmet: () => new SphereGeometry(1, 20, 14),
+	helmet: glassShape,
+	canopy: canopyShape,
 	pack: () => new BoxGeometry(1, 1, 1),
 	face: faceShape,
 	mouth: () => mouthShape(),
@@ -368,7 +396,8 @@ export class Crowd {
 			shade: keeps(new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false })),
 			...(shade && { shade }),
 			spark,
-			helmet
+			helmet,
+			canopy: helmet
 		};
 		for (const part of Object.keys(shapes) as Part[]) {
 			const count = this.troops.reduce((n, t) => n + t.hung.filter(([p]) => p === part).length, 0);

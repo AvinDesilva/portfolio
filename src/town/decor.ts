@@ -56,8 +56,9 @@ export function launchpad(b: Batch, glow: Batch) {
 		b.box(0.2, 0.1, 0.2, i % 2 ? RED : PALE, x, FLOOR, z, [0, a, 0]);
 		glow.box(0.11, 0.07, 0.11, i % 2 ? '#ffb347' : LIT, x, FLOOR + 0.1, z, [0, a, 0]);
 	}
-	// The mast that holds the hose, on the side where nobody gets in
-	b.at(0, FLOOR, 0, (6.5 / 14) * Math.PI * 2, () => {
+	// The mast that holds the hose, between a door and the back, where the lid of the rocket swings open
+	const mast = (4.5 / 14) * Math.PI * 2;
+	b.at(0, FLOOR, 0, mast, () => {
 		for (const s of [-0.2, 0.2])
 			for (const d of [-0.2, 0.2]) b.box(0.06, 3.1, 0.06, RED, s, 0, 1.85 + d);
 		for (let i = 0; i < 6; i++)
@@ -72,9 +73,9 @@ export function launchpad(b: Batch, glow: Batch) {
 				);
 			}
 		b.box(0.5, 0.08, 0.5, ink.stoneDark, 0, 3.1, 1.85);
-		b.rod([0, 2.2, 1.65], [0, 2.05, 1.2], 0.05, ink.steel, 5);
+		b.rod([0, 2.2, 1.65], [0, 2.05, 1.47], 0.05, ink.steel, 5);
 	});
-	glow.at(0, FLOOR, 0, (6.5 / 14) * Math.PI * 2, () => glow.ball(0.11, '#ff7a5c', 0, 3.3, 1.85, 1));
+	glow.at(0, FLOOR, 0, mast, () => glow.ball(0.11, '#ff7a5c', 0, 3.3, 1.85, 1));
 }
 
 /** A small round floor for the rocket of the hero, with a cross to aim at. */

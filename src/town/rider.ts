@@ -8,11 +8,10 @@ import {
 	OrthographicCamera,
 	Quaternion,
 	Scene,
-	SphereGeometry,
 	Vector3
 } from 'three';
 import { Batch, ink } from './kit';
-import { Creature, Crowd, Troop } from './crowd';
+import { Creature, Crowd, glassShape, Troop } from './crowd';
 import { keeps, shines } from './glow';
 import { Monkey } from './monkey';
 import { smooth } from './ease';
@@ -154,30 +153,17 @@ export function createRider() {
 		transparent: true,
 		depthWrite: false
 	});
-	// Clear where you look straight through it. Only the rim shows, as on a real glass ball.
+	// Each facet is clear when you look straight through it, and paler the more it turns away.
 	clear.onBeforeCompile = (shader) => {
 		shader.fragmentShader = shader.fragmentShader.replace(
 			'#include <opaque_fragment>',
 			`#include <opaque_fragment>
-			gl_FragColor.a = 0.05 + 0.5 * pow(1.0 - abs(normal.z), 2.5);`
+			gl_FragColor.a = 0.04 + 0.6 * pow(1.0 - abs(normal.z), 1.7);`
 		);
 	};
-	const glass = new Mesh(new SphereGeometry(0.58, 40, 28), keeps(clear));
-	const shine = new Mesh(
-		new SphereGeometry(0.075, 12, 8),
-		keeps(
-			new MeshBasicMaterial({
-				color: '#ffffff',
-				transparent: true,
-				opacity: 0.35,
-				depthWrite: false
-			})
-		)
-	);
-	// Up and to the left, as the camera sees it
-	shine.position.set(0.05, 0.4, 0.42);
+	const glass = new Mesh(glassShape().scale(0.58, 0.58, 0.58), keeps(clear));
 	const aura = new Mesh(
-		new SphereGeometry(0.66, 20, 14),
+		glassShape().scale(0.64, 0.64, 0.64),
 		keeps(
 			new MeshBasicMaterial({
 				color: '#8df0ff',
@@ -187,8 +173,8 @@ export function createRider() {
 			})
 		)
 	);
-	ball.add(glass, shine, aura);
-	scene.add(ball, crowd.build(shines(new MeshLambertMaterial())));
+	ball.add(glass, aura);
+	scene.add(ball, crowd.build(shines(new MeshLambertMaterial()), undefined, undefined, clear));
 	crowd.rise(() => 1);
 
 	let toss = 1;
