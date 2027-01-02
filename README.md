@@ -119,6 +119,8 @@ download.
   looks.
 - **No new materials.** Take one from `looks.ts`. Each new one is another shader to prepare while the page opens.
 - **Pixels are big.** The picture is drawn small and enlarged (`PIXEL` in `src/town/index.ts`).
+- **Only what is in view is drawn.** `src/town/cells.ts` cuts what stands on the planets into patches and leaves out those out of
+  view. In the shadows it leaves out those whose shadow can't fall on anything in view.
 - **Nothing is made anew on each frame.** Work things out once, outside the function that moves an animal.
 
 Shadows are drawn again only when the light has turned far enough to see (`SHADE` in `src/town/index.ts`), so the closer the

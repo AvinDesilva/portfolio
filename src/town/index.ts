@@ -17,6 +17,7 @@ import {
 	Vector3,
 	WebGLRenderer
 } from 'three';
+import { createCells } from './cells';
 import { createControls, type Gesture } from './controls';
 import { Crowd, Troop } from './crowd';
 import type { Moment, Port } from './ferry';
@@ -251,6 +252,8 @@ export async function createTown(o: Options) {
 	const targets: Mesh[] = [];
 	const untouched = new MeshBasicMaterial({ visible: false });
 	const signs: ReturnType<typeof sign>[] = [];
+	const sun = sunlight();
+	const cells = createCells(sun);
 	for (const [i, island] of islands.entries()) {
 		const parts: Parts = {
 			land: new Batch(),
@@ -276,7 +279,9 @@ export async function createTown(o: Options) {
 		const land = parts.land.fine().build(looks.land);
 		// After the room and the animals, which hide much of it, so those pixels aren't worked out twice
 		land.renderOrder = 1;
-		group.add(land, parts.room.fine().build(looks.room));
+		const room = parts.room.fine().build(looks.room);
+		cells.add(island.id, island.at, [land, room]);
+		group.add(land, room);
 		group.add(parts.glow.build(looks.glow, false));
 		if (!parts.water.empty) group.add(parts.water.build(looks.water, false));
 		scene.add(group);
@@ -315,7 +320,6 @@ export async function createTown(o: Options) {
 	};
 	const rocket = createRocket(looks.space);
 	const fill = new AmbientLight();
-	const sun = sunlight();
 	scene.add(
 		ship,
 		crowd.build(looks.fur, looks.spark, looks.skin, looks.helmet, looks.shade),
@@ -635,7 +639,9 @@ export async function createTown(o: Options) {
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		lift();
 		const now = performance.now();
-		if (shade(snap ? 0 : eye.span * SHADE)) sun.shadow.needsUpdate = true;
+		const moved = shade(snap ? 0 : eye.span * SHADE);
+		// Everything is drawn while it comes up
+		if (cells.look(camera, moved, rise < RISEN)) sun.shadow.needsUpdate = true;
 		for (const target of targets) target.position.copy(hearts[target.name as Port]);
 		for (const one of signs) one.turn(camera);
 		air.uniforms.time.value = clock;
